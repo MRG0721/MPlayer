@@ -789,6 +789,39 @@
                                     </Grid>
                                 </Button>
 
+                                <Button
+                                    x:Name="ViewOnGithubButton"
+                                    Padding="16,12"
+                                    HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Stretch"
+                                    Click="ViewOnGithubButton_Click"
+                                    CornerRadius="8">
+                                    <Grid ColumnSpacing="14">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <SymbolIcon
+                                            Grid.Column="0"
+                                            VerticalAlignment="Center"
+                                            Symbol="Link" />
+                                        <StackPanel
+                                            Grid.Column="1"
+                                            VerticalAlignment="Center">
+                                            <TextBlock
+                                                Style="{StaticResource BodyStrongTextBlockStyle}"
+                                                Text="在 Github 上查看" />
+                                        </StackPanel>
+                                        <FontIcon
+                                            Grid.Column="2"
+                                            VerticalAlignment="Center"
+                                            FontSize="12"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Glyph="&#xE76C;" />
+                                    </Grid>
+                                </Button>
+
                                 <TextBlock
                                     HorizontalAlignment="Center"
                                     Foreground="{ThemeResource TextFillColorTertiaryBrush}"

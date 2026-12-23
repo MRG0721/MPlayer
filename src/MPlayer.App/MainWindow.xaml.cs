@@ -11,16 +11,23 @@ using Microsoft.UI.Xaml.Media;
 using MPlayer.Models;
 using MPlayer.Services;
 using MPlayer.ViewModels;
+#if WATERMARK_ENABLED
+using MPlayer.Controls;
+#endif
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Graphics;
 using Windows.Storage;
 using Windows.Storage.Pickers;
+using Windows.System;
 using WinRT.Interop;
 
 namespace MPlayer;
 
 public sealed partial class MainWindow : Window
 {
+    private static readonly Uri GithubRepositoryUri =
+        new("https://github.com/MRG0721/MPlayer");
+
     private bool _initializationStarted;
     private bool _updatingUi;
     private bool _compactWidth;
@@ -31,6 +38,9 @@ public sealed partial class MainWindow : Window
     {
         ViewModel = new PlayerViewModel();
         InitializeComponent();
+#if WATERMARK_ENABLED
+        WatermarkOverlay.AttachTo(RootGrid);
+#endif
 
         ViewModel.StateChanged += ViewModel_StateChanged;
         ViewModel.LibraryChanged += ViewModel_LibraryChanged;
@@ -184,6 +194,22 @@ public sealed partial class MainWindow : Window
         }
 
         UpdateLicenseDocument();
+    }
+
+    private async void ViewOnGithubButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (!await Launcher.LaunchUriAsync(GithubRepositoryUri))
+            {
+                ShowInfo("无法打开浏览器。", InfoBarSeverity.Error);
+            }
+        }
+        catch (Exception exception)
+        {
+            AppLog.Error("Unable to open GitHub repository.", exception);
+            ShowInfo("无法打开浏览器。", InfoBarSeverity.Error);
+        }
     }
 
     private void LicensesBackButton_Click(object sender, RoutedEventArgs e)

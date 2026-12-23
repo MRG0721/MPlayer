@@ -13,7 +13,7 @@
     <Version>0.1.0-alpha.1</Version>
     <AssemblyVersion>0.1.0.0</AssemblyVersion>
     <FileVersion>0.1.0.0</FileVersion>
-    <InformationalVersion>0.1.0-alpha.1</InformationalVersion>
+    <InformationalVersion>$(Version)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Platforms>x64</Platforms>
@@ -28,6 +28,20 @@
     <LangVersion>latest</LangVersion>
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
+
+  <!-- Pre-release versions such as -alpha.n, -beta.n and -rc.n include the testing watermark. -->
+  <PropertyGroup>
+    <EnableWatermark Condition="'$(EnableWatermark)' == ''">$([System.String]::Copy('$(Version)').Contains('-'))</EnableWatermark>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(EnableWatermark)' == 'true'">
+    <DefineConstants>$(DefineConstants);WATERMARK_ENABLED</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(EnableWatermark)' != 'true'">
+    <Compile Remove="Controls\WatermarkOverlay.xaml.cs" />
+    <Page Remove="Controls\WatermarkOverlay.xaml" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
