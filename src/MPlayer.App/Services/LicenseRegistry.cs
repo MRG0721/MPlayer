@@ -31,6 +31,16 @@ public static class LicenseRegistry
             "NOTICE",
             ResourceName: ResourcePrefix + "MPlayer-NOTICE.txt"),
         new(
+            "dotnet-runtime-license",
+            "Microsoft .NET Runtime 11.0.1",
+            "MIT License",
+            ResourceName: ResourcePrefix + "Microsoft.NETCore.App.Runtime.win-x64-11.0.1-LICENSE.txt"),
+        new(
+            "dotnet-runtime-third-party",
+            "Microsoft .NET Runtime 11.0.1",
+            "Third-Party Notices",
+            ResourceName: ResourcePrefix + "Microsoft.NETCore.App.Runtime.win-x64-11.0.1-THIRD-PARTY-NOTICES.txt"),
+        new(
             "windows-app-sdk-license",
             "Microsoft Windows App SDK 2.7.2",
             "Microsoft Software License Terms",

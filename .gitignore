@@ -68,3 +68,6 @@ Release/
 *.bak
 *.swp
 *.dmp
+
+# Release packaging artifacts
+artifacts/

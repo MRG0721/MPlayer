@@ -171,11 +171,21 @@ AlbumTitle: 文件扩展名，例如 FLAC
 - 侧栏底部提供“关于”入口。
 - 关于页显示应用图标、名称、`版本 0.1.0-alpha.1 · 早期开发阶段`、`Copyright 2026 MRG0721` 和 Apache-2.0 范围。
 - “开放源代码许可”入口打开应用内许可页。
-- 许可页提供 15 个内嵌文档：
+- “在 Github 上查看”入口使用系统默认浏览器打开 `https://github.com/MRG0721/MPlayer`，URL 不显示在界面上。
+- 许可页提供 17 个离线许可/声明文档：
   - MPlayer Apache-2.0 全文与 NOTICE。
+  - Microsoft .NET Runtime 11.0.1 的 MIT 许可证与第三方声明。
   - Windows App SDK、WinUI、Windows ML Runtime、WebView2、Windows SDK BuildTools、System.Numerics.Tensors 等许可证和第三方声明。
-- 原始许可证/声明作为程序集资源编译进 `MPlayer.dll`，离线可查看，不依赖发布目录中的外部文本或网络。
+- 其中 16 项来自程序集嵌入资源，另 1 项 Windows SDK BuildTools / SDK.NET.Ref 许可参考为 `LicenseRegistry` 内联文本；离线可查看，不依赖发布目录中的外部文本或网络。
 - 后续新增许可时，只需在 `LicenseRegistry.Documents` 中注册并加入嵌入资源。
+
+### 2.9 水印叠加层
+
+- 在完整应用界面之上叠加一层 `testing` 水印，不拦截鼠标或键盘操作。
+- 文本按向上倾斜 45° 排列成行，奇数行水平错开半格，并随窗口尺寸重新计算覆盖范围。
+- 使用主题第三级文本画刷与 `0.18` 不透明度，适配浅色和深色主题。
+- 水印样式、排布与尺寸逻辑全部封装在独立 `Controls/WatermarkOverlay` 组件中，`MainWindow` 只负责挂载。
+- 水印根据应用版本自动决定：`Version` 带预发布后缀（如 `-alpha.n`、`-beta.n`、`-rc.n`）时编译，稳定版本不编译；该行为与 Debug/Release 配置无关，并可用 `/p:EnableWatermark=true|false` 显式覆盖。
 
 ---
 
@@ -201,7 +211,7 @@ AlbumTitle: 文件扩展名，例如 FLAC
 | 第三方标签解析库 | 当前没有 |
 | Web 前端 | 当前没有 |
 
-项目没有设置 `.NET SelfContained=true`。`WindowsAppSDKSelfContained=true` 只表示 Windows App SDK 运行时随输出复制；运行机器仍需具备与目标框架匹配的 .NET 运行时，或者后续显式启用 .NET 自包含发布。
+项目本身没有设置 `.NET SelfContained=true`。`WindowsAppSDKSelfContained=true` 只表示 Windows App SDK 运行时随普通构建输出复制；运行机器仍需具备与目标框架匹配的 .NET 运行时。便携发布脚本会在 `Publish` 阶段显式设置 `SelfContained=true`，把 .NET 11 Runtime 一并放入分发目录。
 
 ### 3.2 审计时本机环境
 
@@ -230,11 +240,16 @@ AlbumTitle: 文件扩展名，例如 FLAC
 <Nullable>enable</Nullable>
 <ImplicitUsings>enable</ImplicitUsings>
 <NuGetAudit>false</NuGetAudit>
+<EnableWatermark Condition="'$(EnableWatermark)' == ''">$([System.String]::Copy('$(Version)').Contains('-'))</EnableWatermark>
 ```
 
 说明：
 
 - `NuGetAudit=false` 是为了在受限网络环境中避免还原时持续访问 NuGet 漏洞源。
+- `<InformationalVersion>` 直接引用 `$(Version)`，因此关于页显示版本与预发布水印判断保持一致；`AssemblyVersion`/`FileVersion` 仍按发布策略单独维护。
+- `EnableWatermark` 未由外部指定时，根据 `Version` 是否包含 `-` 自动计算：`0.1.0-alpha.1`、`0.3.0-beta.3`、`1.2.0-rc.2` 启用，`0.1.0`、`0.2.0` 等稳定版本禁用。
+- 可在命令行用 `/p:EnableWatermark=true` 强制启用，或用 `/p:EnableWatermark=false` 强制禁用。
+- 仅 `EnableWatermark=true` 时定义 `WATERMARK_ENABLED`，并保留 `Controls/WatermarkOverlay.xaml(.cs)` 的 `Page`/`Compile` 项；禁用时会移除这两个构建项。
 - 项目没有显式 `Microsoft.Web.WebView2` 包引用；输出目录中的 `WebView2Loader.dll` 是 Windows App SDK/WinUI 依赖链的传递产物，应用当前不使用 WebView。
 - `app.manifest` 启用 `PerMonitorV2` DPI 感知和长路径感知。
 
@@ -242,7 +257,7 @@ AlbumTitle: 文件扩展名，例如 FLAC
 
 ## 4. 仓库结构
 
-当前源码文件：
+当前 19 个源码文件（其中水印组件的 2 个文件仅在 `EnableWatermark=true` 时参与编译）：
 
 ```text
 MPlayer/
@@ -254,6 +269,8 @@ MPlayer/
 ├─ THIRD-PARTY-NOTICES/
 ├─ .gitignore
 ├─ .gitattributes
+├─ scripts/
+│  └─ Package-Portable.ps1
 └─ src/
    └─ MPlayer.App/
       ├─ MPlayer.App.csproj
@@ -262,6 +279,9 @@ MPlayer/
       ├─ App.xaml.cs
       ├─ MainWindow.xaml
       ├─ MainWindow.xaml.cs
+      ├─ Controls/
+      │  ├─ WatermarkOverlay.xaml
+      │  └─ WatermarkOverlay.xaml.cs
       ├─ Models/
       │  ├─ AppPlaybackState.cs
       │  ├─ LicenseDocument.cs
@@ -284,11 +304,13 @@ MPlayer/
 
 | 文件 | 行数 | 职责 |
 |---|---:|---|
-| `MainWindow.xaml` | 1160 | 主窗口、音乐库、正在播放、关于、许可页、控件、样式 |
-| `MainWindow.xaml.cs` | 824 | UI 同步、选择器、拖放、响应式布局、主题、许可加载 |
+| `MainWindow.xaml` | 1193 | 主窗口、音乐库、正在播放、关于、许可页、控件、样式 |
+| `MainWindow.xaml.cs` | 850 | UI 同步、选择器、拖放、响应式布局、主题、许可加载、GitHub 外链、条件水印挂载 |
+| `WatermarkOverlay.xaml` | 34 | 水印叠加层视觉样式与倾斜画布 |
+| `WatermarkOverlay.xaml.cs` | 91 | 水印挂载、重复排布、窗口尺寸响应与裁剪 |
 | `PlayerViewModel.cs` | 1070 | 播放状态机、队列、切歌、规则、封面调度、持久化协调 |
 | `LibraryService.cs` | 404 | 文件扫描、音乐库去重、路径安全、`library.json` |
-| `LicenseRegistry.cs` | 137 | 内嵌许可清单、资源读取和文本缓存 |
+| `LicenseRegistry.cs` | 147 | 17 个许可文档注册、资源读取和文本缓存 |
 | `PlaybackService.cs` | 149 | `MediaPlayer` 事件和 SMTC 封装 |
 | `StateService.cs` | 67 | `playback-state.json` 读写 |
 | `AppPaths.cs` | 49 | 数据目录探测与回退 |
@@ -311,7 +333,10 @@ App
    ├─ NavigationView / LibraryPage
    ├─ NavigationView / NowPlayingPage
    ├─ AboutPage / LicensesPage
+   │  └─ GitHub 外部链接入口
    ├─ PlayerBar
+   ├─ WatermarkOverlay (UserControl，预发布版本启用)
+   │  └─ 45° 半透明 “testing” 水印
    ├─ FileOpenPicker / FolderPicker / Drag & Drop
    └─ PlayerViewModel
       ├─ ObservableCollection<TrackItem>
@@ -332,6 +357,7 @@ App
 
 - `MainWindow.xaml`：声明式视觉结构。
 - `MainWindow.xaml.cs`：只做 UI 编排和平台入口，不直接管理音频。
+- `WatermarkOverlay`：独立水印组件，自包含样式、排布与尺寸响应；仅在 `EnableWatermark=true` 时参与编译，不读写播放器状态，也不拦截输入。
 - `PlayerViewModel`：播放器业务状态、队列和状态机。
 - `PlaybackService`：只封装 `MediaPlayer`。
 - `LibraryService`：只负责文件集合和曲目引用。
@@ -349,7 +375,7 @@ App
 - `PlayerViewModel` 通过 `StateChanged`、`LibraryChanged`、`Notification` 事件通知窗口。
 - `MainWindow.UpdateUiState()` 和 `UpdateLibraryLayout()` 直接操作命名控件。
 
-这种模式代码量较小、行为直观，但窗口代码后置较大；未来页面增多时，建议拆分 `UserControl` 或迁移到 MVVM 工具包。
+这种模式代码量较小、行为直观，但窗口代码后置较大；目前水印已拆为独立 `UserControl`，未来页面增多时建议继续拆分页面或迁移到 MVVM 工具包。
 
 ---
 
@@ -446,6 +472,8 @@ ViewModel 构造阶段会立即读取 `playback-state.json`，恢复：
 - `Background=Transparent`，让 `MicaBackdrop` 透过。
 - `AllowDrop=True`。
 - 拖入、拖离、释放事件。
+
+当 `EnableWatermark=true` 时，`WatermarkOverlay` 是 `RootGrid` 最后一个子节点，覆盖第 0～2 行，位于标题栏、页面和播放栏之上，同时保持 `IsHitTestVisible=False`。
 
 ### 7.2 标题栏
 
@@ -709,15 +737,28 @@ PaneFooter：
 - MPlayer、产品说明、`0.1.0-alpha.1` 信息版本和早期开发阶段标识。
 - 卡片显示 `Copyright 2026 MRG0721` 与“源代码的原创部分采用 Apache License 2.0 许可”。
 - `OpenSourceLicensesButton` 打开应用内许可页。
+- `ViewOnGithubButton` 位于许可入口下方，显示“在 Github 上查看”，点击后使用默认浏览器打开项目仓库，不在界面展示 URL。
 - Microsoft 商标和不隶属/不背书说明。
 
 `LicensesPage`：
 
 - 顶部返回按钮和标题“开放源代码许可”。
-- 左侧 `LicenseList`：15 个许可/声明文档。
+- 左侧 `LicenseList`：17 个许可/声明文档。
 - 右侧 `LicenseText`：只读、可选择、自动换行、等宽字体的文本查看区。
 - 大体积 Notice（>300KB）按选择加载并缓存于内存。
-- 许可文本来自程序集嵌入资源，不读取外部文件，也不发起网络请求。
+- 16 项许可文本来自程序集嵌入资源，另 1 项为 `LicenseRegistry` 内联参考文本；不读取外部文件，也不发起网络请求。
+
+### 7.12 水印叠加层
+
+`WatermarkOverlay` 是独立的 `UserControl`，仅在 `EnableWatermark=true` 时参与编译；启用时由 `MainWindow` 在 `WATERMARK_ENABLED` 条件下调用 `AttachTo(RootGrid)`，作为 `RootGrid` 最后一个子节点覆盖第 0～2 行：
+
+- 文本固定为 `testing`，`FontSize=28`、`FontWeight=SemiBold`、`CharacterSpacing=20`、`Opacity=0.18`。
+- 前景使用 `ThemeResource TextFillColorTertiaryBrush`，随浅色/深色主题变化。
+- 内部画布使用 `RotateTransform Angle=-45`，视觉上形成向上倾斜 45° 的成行水印。
+- 排布间距为水平 180、垂直 96；奇数行水平错开 90，形成交错重复。
+- 画布边长取窗口对角线加 120 的冗余量，并按窗口尺寸裁剪；画布尺寸变化不足 24 时不重建。
+- `IsHitTestVisible=False`，输入事件透传到下方界面；`AutomationProperties.AccessibilityView=Raw`，避免重复水印进入常规无障碍树。
+- 样式、常量和生成逻辑只存在于 `src/MPlayer.App/Controls/WatermarkOverlay.xaml(.cs)`；`MainWindow` 只保留受 `#if WATERMARK_ENABLED` 保护的挂载调用。
 
 ---
 
@@ -851,6 +892,15 @@ ViewModel.ApplySearch(sender.Text);
 
 - 滑块 0～1000 映射到 0～1。
 - `MainWindow._updatingUi` 防止程序更新滑块时反向触发 Seek。
+
+### 8.7 关于页外部链接
+
+入口为关于页的 `ViewOnGithubButton`：
+
+1. 点击后调用 `Launcher.LaunchUriAsync`。
+2. 目标地址固定为 `https://github.com/MRG0721/MPlayer`，仅保存在 `GithubRepositoryUri` 中，不渲染为界面文本。
+3. 系统使用默认浏览器打开该地址。
+4. 启动失败或抛出异常时记录日志，并通过 `StatusInfoBar` 显示“无法打开浏览器”。
 
 ---
 
@@ -1600,6 +1650,16 @@ record TrackData(
 record UserNotification(string Message, bool IsError = false)
 ```
 
+### 15.6 `WatermarkOverlay`
+
+- 文件：`src/MPlayer.App/Controls/WatermarkOverlay.xaml(.cs)`。
+- 类型：`public sealed partial class WatermarkOverlay : UserControl`。
+- 编译条件：仅 `EnableWatermark=true` 时包含该类型和 XAML 页面；默认由 `Version` 的 `-alpha`/`-beta`/`-rc` 预发布后缀触发，可由命令行覆盖。
+- 职责：渲染全窗口 `testing` 水印，自行处理画布尺寸、裁剪、重复排布和窗口缩放响应。
+- 挂载接口：`AttachTo(Grid root)` 创建控件，设置 `Row=0`、`RowSpan=RowDefinitions.Count`，并追加到目标 Grid 的最后。
+- 主要常量：水平间距 180、垂直间距 96、画布冗余 120、重建阈值 24。
+- 不依赖 `PlayerViewModel`、`PlaybackService`、持久化或网络，仅作为纯视觉叠加层存在。
+
 ---
 
 ## 16. 构建、运行与发布产物
@@ -1650,16 +1710,60 @@ MPlayer.exe
 
 ### 16.4 发布目录特点
 
-- 因为 `WindowsAppSDKSelfContained=true`，目录文件较多。
+- 普通 Debug/Release 输出因为 `WindowsAppSDKSelfContained=true`，目录文件较多，但仍依赖本机 .NET 11 Runtime。
 - 包含大量 Windows App SDK/WinUI/DirectML/本地化资源。
 - 可能包含传递依赖 `WebView2Loader.dll`，但应用不使用 WebView。
 - 不包含音乐文件。
 - 不包含用户数据目录。
 - 不包含封面缓存。
+- 自包含便携发布会额外包含 .NET 11 Runtime，并移除 PDB、`MPlayerData` 等非分发文件。
 
 ### 16.5 解决方案配置
 
 `.sln` 中显示 `x86` 配置，但项目只有 x64，Visual Studio 将 `x86` 映射到项目的 `Debug|x64` / `Release|x64`。实际仍只构建 x64。
+
+### 16.6 自包含便携 ZIP
+
+打包脚本位于 `scripts/Package-Portable.ps1`：
+
+```powershell
+& '.\scripts\Package-Portable.ps1'
+```
+
+如本机 MSBuild 路径不同，可通过 `-MSBuildPath` 指定。脚本执行的发布配置为：
+
+```text
+Configuration=Release
+Platform=x64
+RuntimeIdentifier=win-x64
+SelfContained=true
+WindowsAppSDKSelfContained=true
+PublishSingleFile=false
+PublishTrimmed=false
+PublishReadyToRun=false
+DebugType=None
+DebugSymbols=false
+```
+
+输出位置：
+
+```text
+artifacts/
+├─ publish/MPlayer-<Version>-win-x64/
+├─ MPlayer-<Version>-win-x64-portable.zip
+└─ MPlayer-<Version>-win-x64-portable.zip.sha256
+```
+
+脚本会：
+
+1. 读取 `MPlayer.App.csproj` 中的 `Version` 并用于目录和 ZIP 命名。
+2. 执行 .NET 与 Windows App SDK 双重自包含发布。
+3. 删除所有 `.pdb` 和可能出现的 `MPlayerData/`。
+4. 复制 `README.md` 到发布目录，并保留 `LICENSE`、`NOTICE`、`THIRD-PARTY-NOTICES/`。
+5. 校验 `MPlayer.exe`、核心运行时文件和 `includedFrameworks`。
+6. 以单一顶层目录压缩 ZIP，并生成 SHA-256 校验文件。
+
+`artifacts/` 已被 `.gitignore` 忽略，不提交到仓库。水印仍由 `Version` 自动决定：当前 `0.1.0-alpha.1` 的便携 Release 包包含水印，正式版不包含。
 
 ---
 
@@ -1671,6 +1775,8 @@ MPlayer.exe
 
 - 布局、控件、资源：`MainWindow.xaml`
 - UI 同步：`MainWindow.xaml.cs`
+- 水印样式与排布：`Controls/WatermarkOverlay.xaml(.cs)`；不要在 `MainWindow` 内复制水印常量或样式
+- 水印构建开关：`MPlayer.App.csproj` 的 `Version` 预发布检测、`EnableWatermark` 显式覆盖、`WATERMARK_ENABLED` 及 `Page`/`Compile Remove` 规则
 - 状态与业务：`PlayerViewModel.cs`
 
 修改 XAML 控件后，确认：
@@ -1765,6 +1871,7 @@ MPlayer.exe
 - `TotalDurationText`
 - `QueueCountText`
 - `OverviewSubtitleText`
+- `ViewOnGithubButton`
 
 可使用 PowerShell + `UIAutomationClient`：
 
@@ -1813,6 +1920,11 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 
 - Debug x64：多次无警告通过。
 - Release x64：最终版本无警告通过。
+- 加入独立水印控件与 GitHub 外链入口后，Debug/Release x64 再次通过。
+- 版本条件验证：当前 `0.1.0-alpha.1` 在 Debug/Release 的 MSBuild 项中均包含 `Controls/WatermarkOverlay.xaml(.cs)` 且定义 `WATERMARK_ENABLED`。
+- 稳定版验证：MSBuild 评估 `/p:Version=0.1.0` 时，Debug/Release 均移除水印的 `Page`/`Compile` 项且不定义 `WATERMARK_ENABLED`。
+- 预发布版本验证：`/p:Version=0.3.0-beta.3` 与 `/p:Version=1.2.0-rc.2` 均自动启用 `EnableWatermark`；`/p:EnableWatermark=true|false` 可覆盖版本判断。
+- 当前 `0.1.0-alpha.1` 的 Debug 与 Release Rebuild 后，两个输出程序集均包含 `WatermarkOverlay`/`MPlayer.Controls` 符号。
 - 当前 Release 可执行文件可启动并显示空状态。
 
 ### 18.2 音频播放
@@ -1894,11 +2006,30 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 
 - 侧栏“关于”按钮能打开关于页。
 - 关于页显示 `版本 0.1.0-alpha.1 · 早期开发阶段` 与 `Copyright 2026 MRG0721`。
-- “开放源代码许可”页显示 15 个文档。
+- “开放源代码许可”页显示 17 个文档。
 - MPlayer 许可文档以 `Copyright 2026 MRG0721` 和 Apache-2.0 开头。
 - 选择 Windows App SDK 第三方声明时，334,621 字符的文本可从内嵌资源加载。
 - 加载大文本期间进程保持响应。
 - 许可列表项使用可读的 `Title · Subtitle` 自动化名称。
+
+### 18.10 水印与 GitHub 外链
+
+- 水印拆为独立 `WatermarkOverlay` 后，Debug/Release x64 构建通过；当前预发布版 `0.1.0-alpha.1` 在两种配置下均包含水印，Release 可启动并保持响应。
+- 稳定版 `0.1.0` 的 MSBuild 评估确认：无论 Debug 还是 Release 配置，都不编译水印且不定义 `WATERMARK_ENABLED`。
+- 水印使用主题资源且不拦截输入；窗口缩放时由控件自身重算覆盖范围，第一版视觉效果已确认。
+- UI Automation 确认关于页存在 `ViewOnGithubButton`，处于启用且可见状态。
+- URL 未出现在界面文本中；自动验证未实际拉起浏览器，发布前需手动点击确认默认浏览器打开目标仓库。
+
+### 18.11 自包含便携包
+
+- 使用 `scripts/Package-Portable.ps1` 为 `0.1.0-alpha.1` 生成自包含 win-x64 便携包。
+- 发布目录共 544 个文件、约 240.71 MB；压缩后 ZIP 约 96.02 MB。
+- ZIP 内含单一顶层目录 `MPlayer-0.1.0-alpha.1-win-x64/`，无 PDB、无 `MPlayerData`。
+- 已确认包含 `coreclr.dll`、`hostfxr.dll`、`hostpolicy.dll` 与 `.NET 11.0.1` 的 `includedFrameworks`。
+- 已确认包含 `README.md`、`LICENSE`、`NOTICE` 及 16 份原始许可/声明文本；程序集包含 16 个嵌入许可资源。
+- 当前 alpha 发布包包含水印符号；稳定版本会按版本规则自动排除。
+- 将 ZIP 解压到临时目录后，`MPlayer.exe` 可启动并保持响应。
+- 同目录生成 `.sha256` 校验文件。
 
 ---
 
@@ -1921,6 +2052,7 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - 不支持单实例激活。
 - 没有安装包、代码签名、自动更新。
 - 没有应用自定义 `.ico`，可执行文件仍使用默认 WinUI/系统图标外观。
+- 水印当前为固定 `testing` 文本和固定参数，尚未提供配置入口或开关。
 
 ### 19.2 播放边界
 
@@ -1945,7 +2077,7 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 
 ### 19.5 代码结构边界
 
-- `MainWindow.xaml` 和 `MainWindow.xaml.cs` 较大，页面尚未拆成独立 `UserControl`。
+- `MainWindow.xaml` 和 `MainWindow.xaml.cs` 较大；除水印已独立为 `WatermarkOverlay` 外，其余页面尚未拆成独立 `UserControl`。
 - ViewModel 不使用 `INotifyPropertyChanged`，UI 通过集中事件手动同步。
 - 无自动化单元测试或集成测试工程。
 - 初始焦点曾出现落在 NavigationView 折叠按钮并显示焦点框的问题；当前保留 `InitialFocusSink` 及延迟聚焦逻辑，但该方案依赖 WinUI 内部焦点时序，换控件版本后应重新验证。
@@ -2149,6 +2281,16 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 3. 回退到胶囊内缩强调线。
 4. 最终回退到标准 `AutoSuggestBox`。
 
+### 阶段七：水印与 GitHub 外链
+
+实现：
+
+- 新增独立 `WatermarkOverlay` 控件，在完整界面上叠加 45° 排列的半透明 `testing` 水印。
+- 水印样式、尺寸响应和重复排布均封装在 `Controls/`，`MainWindow` 仅挂载控件。
+- 水印由 `Version` 的预发布后缀通过 `EnableWatermark` / `WATERMARK_ENABLED` 自动控制，并支持命令行覆盖；正式版本不编译也不包含水印控件。
+- 关于页在“开放源代码许可”下新增“在 Github 上查看”入口。
+- 点击入口后通过 `Launcher.LaunchUriAsync` 用默认浏览器打开项目 GitHub 仓库，URL 不显示在界面中。
+
 ---
 
 ## 22. 常见问题
@@ -2311,6 +2453,8 @@ XAML、项目和 manifest 文件使用 XML 注释包裹相同两行文本。版�
 THIRD-PARTY-NOTICES/
 ├─ README.md
 ├─ SHA256SUMS.txt
+├─ Microsoft.NETCore.App.Runtime.win-x64-11.0.1-LICENSE.txt
+├─ Microsoft.NETCore.App.Runtime.win-x64-11.0.1-THIRD-PARTY-NOTICES.txt
 ├─ Microsoft.WindowsAppSDK-2.7.2-license.txt
 ├─ Microsoft.WindowsAppSDK-2.7.2-NOTICE.txt
 ├─ Microsoft.WindowsAppSDK.WinUI-2.7.2-NOTICE.txt
@@ -2325,7 +2469,7 @@ THIRD-PARTY-NOTICES/
 └─ System.Numerics.Tensors-9.0.0-THIRD-PARTY-NOTICES.txt
 ```
 
-这些文件从构建所用 NuGet 包缓存原样复制，不修改许可证正文。`SHA256SUMS.txt` 用于核对副本。
+这些文件从构建所用 NuGet 包缓存和自包含运行时包原样复制，不修改许可证正文。当前目录包含 14 份原始许可/声明文本，`SHA256SUMS.txt` 用于核对副本。
 
 同样的文件同时作为 `EmbeddedResource` 编译进 `MPlayer.dll`，由 `LicenseRegistry` 加载。应用内“关于 → 开放源代码许可”页硬编码展示项目许可和全部第三方许可证/声明，因此不依赖 `THIRD-PARTY-NOTICES/` 外部目录是否被用户保留。
 
@@ -2372,6 +2516,7 @@ THIRD-PARTY-NOTICES/*.txt（不含 SHA256SUMS.txt）
 - Apache-2.0 兼容性不等同于可以忽略微软许可证。
 - 分发者仍需遵守 Microsoft Windows App SDK 第 3 条中关于可分发代码、最终用户条款、通知保留和赔偿等要求。
 - 发布目录中的微软二进制不应被修改或删除版权与通知。
+- 自包含便携发布同时分发 .NET Runtime，必须保留其 MIT 许可证与第三方声明。
 - 不能使用 Microsoft 商标暗示官方认可。
 - 不应再把当前 WinUI/Windows App SDK 组合声明为 `GPL-2.0-only`。
 - 如果未来移除 Windows App SDK 并迁移到兼容技术栈，应重新审计许可证并更新本目录。
@@ -2386,6 +2531,7 @@ THIRD-PARTY-NOTICES/*.txt（不含 SHA256SUMS.txt）
 |---|---|
 | 改布局/视觉 | `src/MPlayer.App/MainWindow.xaml` |
 | 改 UI 事件/窗口行为 | `src/MPlayer.App/MainWindow.xaml.cs` |
+| 改水印叠加层 | `src/MPlayer.App/Controls/WatermarkOverlay.xaml(.cs)` |
 | 改队列/播放规则 | `src/MPlayer.App/ViewModels/PlayerViewModel.cs` |
 | 改 MediaPlayer 封装 | `src/MPlayer.App/Services/PlaybackService.cs` |
 | 改文件扫描/去重 | `src/MPlayer.App/Services/LibraryService.cs` |
@@ -2393,6 +2539,7 @@ THIRD-PARTY-NOTICES/*.txt（不含 SHA256SUMS.txt）
 | 改列表项 | `TrackItem.cs` |
 | 改数据目录策略 | `AppPaths.cs` |
 | 改构建选项 | `MPlayer.App.csproj` |
+| 制作自包含便携 ZIP | `scripts/Package-Portable.ps1` |
 
 ## 附录 B：维护检查清单
 
@@ -2414,6 +2561,12 @@ THIRD-PARTY-NOTICES/*.txt（不含 SHA256SUMS.txt）
 - [ ] 窄宽度和矮高度布局正常。
 - [ ] 控制按钮仍是官方 `SymbolIcon`。
 - [ ] 搜索框保持当前标准 `AutoSuggestBox`。
+- [ ] 当前预发布版本（alpha/beta/rc）在 Debug 与 Release 构建中均包含并显示水印，且不拦截界面操作。
+- [ ] 稳定版本在 Debug 与 Release 构建中均不包含 `WatermarkOverlay` 类型与 XAML 编译产物，启动后不显示水印。
+- [ ] `/p:EnableWatermark=true|false` 能够覆盖基于版本的自动判断。
+- [ ] 关于页“在 Github 上查看”能打开默认浏览器访问项目仓库，且界面不显示 URL。
+- [ ] 便携 ZIP 包含完整自包含 .NET 运行时、README、项目许可和全部第三方声明。
+- [ ] 便携 ZIP 不含 PDB、`MPlayerData` 或封面缓存，且 SHA-256 校验文件匹配。
 
 ---
 
