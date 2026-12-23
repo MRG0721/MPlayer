@@ -1,0 +1,2420 @@
+# MPlayer 项目手册
+
+> 文档基准日期：2026-12-24  
+> 适用版本：`0.1.0-alpha.1`（早期开发阶段）  
+> 项目根目录：`C:\Users\mrg0721\Desktop\MPlayer`
+
+本文档是 MPlayer 的全量工程手册，记录当前代码的真实行为、架构、数据格式、构建方式、设计决策、验证记录、已知限制和维护方法。`README.md` 是快速入口，本手册是项目的事实基线，本文档由 AI 辅助编写，如有纰漏，可联系作者手动修改。
+
+---
+
+## 目录
+
+1. [项目概览](#1-项目概览)
+2. [当前功能清单](#2-当前功能清单)
+3. [技术栈与环境](#3-技术栈与环境)
+4. [仓库结构](#4-仓库结构)
+5. [总体架构](#5-总体架构)
+6. [应用启动与关闭流程](#6-应用启动与关闭流程)
+7. [界面结构与视觉规范](#7-界面结构与视觉规范)
+8. [交互行为](#8-交互行为)
+9. [播放引擎与队列规则](#9-播放引擎与队列规则)
+10. [音乐库服务](#10-音乐库服务)
+11. [封面即时读取](#11-封面即时读取)
+12. [主题、Mica 与标题栏](#12-主题mica-与标题栏)
+13. [数据目录与持久化格式](#13-数据目录与持久化格式)
+14. [日志与错误处理](#14-日志与错误处理)
+15. [核心类与接口速查](#15-核心类与接口速查)
+16. [构建、运行与发布产物](#16-构建运行与发布产物)
+17. [开发与调试指南](#17-开发与调试指南)
+18. [测试与验证记录](#18-测试与验证记录)
+19. [已知限制与技术债](#19-已知限制与技术债)
+20. [设计决策记录](#20-设计决策记录)
+21. [演进历史](#21-演进历史)
+22. [常见问题](#22-常见问题)
+23. [后续路线建议](#23-后续路线建议)
+24. [许可证与第三方声明](#24-许可证与第三方声明)
+
+---
+
+## 1. 项目概览
+
+MPlayer 是一个面向 Windows 的本地音频播放器，使用纯 WinUI 3、XAML 和 C# 实现。
+
+当前版本的核心定位：
+
+- 只播放本机音频文件，不上传、不下载、不联网。
+- 以 Windows 11 原生应用观感为目标。
+- 使用 Windows 系统播放器和系统媒体控件处理音频。
+- 使用 `NavigationView`、`ListView`、`AutoSuggestBox`、`ContentDialog`、`InfoBar`、`Slider` 等原生控件。
+- 使用 `MicaBackdrop`、系统强调色和 Fluent 主题资源。
+- 界面文案为简体中文。
+- 当前只支持 Windows x64。
+
+项目不是：
+
+- 在线音乐平台。
+- 音乐库标签编辑器。
+- 音频转码器。
+- 视频播放器。
+- 需要 WebView2 页面承载前端的混合应用。
+
+---
+
+## 2. 当前功能清单
+
+### 2.1 音乐库
+
+- 通过系统文件选择器一次选择多个音频文件。
+- 通过系统文件夹选择器递归添加音乐文件夹。
+- 支持把一个或多个文件、文件夹拖入主窗口。
+- 自动去重。
+- 支持搜索歌曲标题、文件名、相对路径和格式。
+- 支持从列表移除单首歌曲。
+- 支持通过确认对话框清空整个音乐库。
+- 不复制源音频文件，不删除源音频文件。
+- 启动时自动移除已经不存在的源文件。
+
+当前支持的扩展名：
+
+```text
+.mp3
+.flac
+.wav
+.m4a
+.aac
+.ogg
+.opus
+```
+
+实际能否解码由本机 Windows 媒体组件和系统编解码器决定。
+
+### 2.2 播放控制
+
+- 播放、暂停。
+- 上一首、下一首。
+- 拖动进度条跳转。
+- 音量滑块。
+- 静音、取消静音。
+- 列表循环、单曲循环、顺序播放。
+- 随机播放。
+- 双击式行为不存在；单击列表行即切歌并播放。
+- “播放全部”会从队列第一首开始播放。
+- 当前歌曲播放结束后自动切歌。
+
+### 2.3 队列规则
+
+- 播放队列就是音乐库的完整歌曲集合。
+- 搜索只过滤界面中可见的歌曲，不改变实际队列顺序。
+- 上一首、下一首基于完整队列，不基于搜索结果。
+- 顺序模式到达队尾时停止。
+- 列表循环到达队尾后回到第一首。
+- 单曲循环会在当前歌曲结束后重新播放。
+- 随机模式在未播放候选中选择，并维护当前会话内的随机历史。
+
+### 2.4 封面
+
+- 歌曲加入、启动恢复和切歌时，在后台读取系统可识别的音乐内嵌封面。
+- 使用 Windows `StorageFile.GetThumbnailAsync(ThumbnailMode.MusicView, ...)`。
+- 只在当前进程内存中保存 `BitmapImage`。
+- 不创建封面缓存目录，不写图片缓存文件。
+- 无封面时：
+  - 列表行显示音乐图标。
+  - 底部栏显示标题首字母。
+  - “正在播放”页显示标题首字母或音乐图标。
+
+### 2.5 外观与窗口
+
+- 浅色、深色、跟随系统。
+- 点击侧栏底部“外观”按钮循环切换：
+
+```text
+跟随系统 → 浅色 → 深色 → 跟随系统
+```
+
+- Mica 窗口背景。
+- 自定义 XAML 标题栏：应用图标、名称、系统最小化/最大化/关闭按钮。
+- 标题栏按钮颜色随实际主题切换。
+- 窗口尺寸变化时自动切换紧凑导航和紧凑播放栏。
+
+### 2.6 状态恢复
+
+持久化以下状态：
+
+- 当前曲目 ID。
+- 当前播放位置（秒）。
+- 循环模式。
+- 随机播放开关。
+- 音量。
+- 静音状态。
+- 外观模式。
+
+应用重启后恢复上述状态，但不会自动发声，恢复为暂停状态。
+
+### 2.7 系统集成
+
+- `MediaPlayer.SystemMediaTransportControls`。
+- 更新系统媒体的标题、艺术家和专辑字段。
+- 向系统报告播放/暂停状态。
+- 处理系统媒体控制器的上一首、下一首命令。
+
+当前系统媒体元数据固定为：
+
+```text
+Title: 当前曲目标题
+Artist: 本地音乐
+AlbumTitle: 文件扩展名，例如 FLAC
+```
+
+### 2.8 关于与开放源代码许可
+
+- 侧栏底部提供“关于”入口。
+- 关于页显示应用图标、名称、`版本 0.1.0-alpha.1 · 早期开发阶段`、`Copyright 2026 MRG0721` 和 Apache-2.0 范围。
+- “开放源代码许可”入口打开应用内许可页。
+- 许可页提供 15 个内嵌文档：
+  - MPlayer Apache-2.0 全文与 NOTICE。
+  - Windows App SDK、WinUI、Windows ML Runtime、WebView2、Windows SDK BuildTools、System.Numerics.Tensors 等许可证和第三方声明。
+- 原始许可证/声明作为程序集资源编译进 `MPlayer.dll`，离线可查看，不依赖发布目录中的外部文本或网络。
+- 后续新增许可时，只需在 `LicenseRegistry.Documents` 中注册并加入嵌入资源。
+
+---
+
+## 3. 技术栈与环境
+
+### 3.1 应用技术栈
+
+| 项目 | 值 |
+|---|---|
+| 语言 | C#，`LangVersion=latest` |
+| UI | WinUI 3 / XAML |
+| 目标框架 | `net11.0-windows10.0.26100.0` |
+| 最低平台版本 | `10.0.19041.0` |
+| 架构 | x64 |
+| 运行时标识符 | `win-x64` |
+| 应用模型 | 非打包桌面应用，`WindowsPackageType=None` |
+| Windows App SDK | `2.7.2`，自包含 |
+| Windows SDK Build Tools | `10.0.28000.3231` |
+| MSIX 工具 | 关闭，`EnableMsixTooling=false` |
+| 音频引擎 | `Windows.Media.Playback.MediaPlayer` |
+| 状态存储 | `System.Text.Json` |
+| 封面读取 | Windows 音乐缩略图接口 |
+| 第三方标签解析库 | 当前没有 |
+| Web 前端 | 当前没有 |
+
+项目没有设置 `.NET SelfContained=true`。`WindowsAppSDKSelfContained=true` 只表示 Windows App SDK 运行时随输出复制；运行机器仍需具备与目标框架匹配的 .NET 运行时，或者后续显式启用 .NET 自包含发布。
+
+### 3.2 审计时本机环境
+
+- .NET SDK：`11.0.101`
+- MSBuild：Visual Studio 2026 `18.13.2`
+- Windows SDK Include：`10.0.26100.0`
+- 当前机器系统强调色为绿色，应用通过主题资源动态继承，不硬编码绿色。
+
+### 3.3 构建配置
+
+`MPlayer.App.csproj` 关键属性：
+
+```xml
+<OutputType>WinExe</OutputType>
+<TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
+<TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+<RootNamespace>MPlayer</RootNamespace>
+<AssemblyName>MPlayer</AssemblyName>
+<Platforms>x64</Platforms>
+<PlatformTarget>x64</PlatformTarget>
+<RuntimeIdentifier>win-x64</RuntimeIdentifier>
+<UseWinUI>true</UseWinUI>
+<WindowsPackageType>None</WindowsPackageType>
+<WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+<EnableMsixTooling>false</EnableMsixTooling>
+<Nullable>enable</Nullable>
+<ImplicitUsings>enable</ImplicitUsings>
+<NuGetAudit>false</NuGetAudit>
+```
+
+说明：
+
+- `NuGetAudit=false` 是为了在受限网络环境中避免还原时持续访问 NuGet 漏洞源。
+- 项目没有显式 `Microsoft.Web.WebView2` 包引用；输出目录中的 `WebView2Loader.dll` 是 Windows App SDK/WinUI 依赖链的传递产物，应用当前不使用 WebView。
+- `app.manifest` 启用 `PerMonitorV2` DPI 感知和长路径感知。
+
+---
+
+## 4. 仓库结构
+
+当前源码文件：
+
+```text
+MPlayer/
+├─ MPlayer.sln
+├─ README.md
+├─ HANDBOOK.md
+├─ LICENSE
+├─ NOTICE
+├─ THIRD-PARTY-NOTICES/
+├─ .gitignore
+├─ .gitattributes
+└─ src/
+   └─ MPlayer.App/
+      ├─ MPlayer.App.csproj
+      ├─ app.manifest
+      ├─ App.xaml
+      ├─ App.xaml.cs
+      ├─ MainWindow.xaml
+      ├─ MainWindow.xaml.cs
+      ├─ Models/
+      │  ├─ AppPlaybackState.cs
+      │  ├─ LicenseDocument.cs
+      │  ├─ LibraryModels.cs
+      │  └─ TrackItem.cs
+      ├─ Services/
+      │  ├─ AppLog.cs
+      │  ├─ AppPaths.cs
+      │  ├─ LibraryService.cs
+      │  ├─ LicenseRegistry.cs
+      │  ├─ PlaybackService.cs
+      │  └─ StateService.cs
+      └─ ViewModels/
+         └─ PlayerViewModel.cs
+```
+
+`exclusions/` 是被 `.gitignore` 排除的本机工作区目录，不纳入 Git 跟踪。
+
+当前源码规模（不含生成目录）：
+
+| 文件 | 行数 | 职责 |
+|---|---:|---|
+| `MainWindow.xaml` | 1160 | 主窗口、音乐库、正在播放、关于、许可页、控件、样式 |
+| `MainWindow.xaml.cs` | 824 | UI 同步、选择器、拖放、响应式布局、主题、许可加载 |
+| `PlayerViewModel.cs` | 1070 | 播放状态机、队列、切歌、规则、封面调度、持久化协调 |
+| `LibraryService.cs` | 404 | 文件扫描、音乐库去重、路径安全、`library.json` |
+| `LicenseRegistry.cs` | 137 | 内嵌许可清单、资源读取和文本缓存 |
+| `PlaybackService.cs` | 149 | `MediaPlayer` 事件和 SMTC 封装 |
+| `StateService.cs` | 67 | `playback-state.json` 读写 |
+| `AppPaths.cs` | 49 | 数据目录探测与回退 |
+| `AppLog.cs` | 33 | 轻量文本日志 |
+| `TrackItem.cs` | 106 | 列表项、时长文本、内存封面属性 |
+| `LicenseDocument.cs` | 15 | 许可文档注册模型 |
+| `AppPlaybackState.cs` | 37 | 播放与外观状态模型 |
+| `LibraryModels.cs` | 38 | 音乐库持久化模型 |
+| `App.xaml(.cs)` | 38 | WinUI 应用入口和控件资源 |
+
+生成目录 `bin/`、`obj/`、`.vs/`、`.dotnet-cli/`、便携数据 `MPlayerData/` 和本地文档目录 `exclusions/` 已在 `.gitignore` 中忽略。
+
+---
+
+## 5. 总体架构
+
+```text
+App
+└─ MainWindow (XAML + code-behind)
+   ├─ NavigationView / LibraryPage
+   ├─ NavigationView / NowPlayingPage
+   ├─ AboutPage / LicensesPage
+   ├─ PlayerBar
+   ├─ FileOpenPicker / FolderPicker / Drag & Drop
+   └─ PlayerViewModel
+      ├─ ObservableCollection<TrackItem>
+      ├─ 播放状态、模式、进度、主题
+      ├─ PlaybackService
+      │  └─ Windows MediaPlayer + SMTC
+      ├─ LibraryService
+      │  └─ library.json
+      ├─ StateService
+      │  └─ playback-state.json
+      ├─ LicenseRegistry
+      │  └─ 内嵌许可证/声明资源
+      └─ 封面任务
+         └─ StorageFile.GetThumbnailAsync
+```
+
+### 5.1 分层原则
+
+- `MainWindow.xaml`：声明式视觉结构。
+- `MainWindow.xaml.cs`：只做 UI 编排和平台入口，不直接管理音频。
+- `PlayerViewModel`：播放器业务状态、队列和状态机。
+- `PlaybackService`：只封装 `MediaPlayer`。
+- `LibraryService`：只负责文件集合和曲目引用。
+- `StateService`：只负责播放状态 JSON。
+- `AppPaths` / `AppLog`：基础设施。
+
+### 5.2 当前数据绑定方式
+
+项目没有使用 CommunityToolkit.Mvvm，也没有给 `PlayerViewModel` 实现 `INotifyPropertyChanged`。
+
+当前模式是：
+
+- `TrackList.ItemsSource` 通过 `x:Bind ViewModel.FilteredTracks` 绑定 `ObservableCollection<TrackItem>`。
+- `TrackItem` 实现 `INotifyPropertyChanged`，用于 `DurationText` 和 `CoverImage`。
+- `PlayerViewModel` 通过 `StateChanged`、`LibraryChanged`、`Notification` 事件通知窗口。
+- `MainWindow.UpdateUiState()` 和 `UpdateLibraryLayout()` 直接操作命名控件。
+
+这种模式代码量较小、行为直观，但窗口代码后置较大；未来页面增多时，建议拆分 `UserControl` 或迁移到 MVVM 工具包。
+
+---
+
+## 6. 应用启动与关闭流程
+
+### 6.1 构造阶段
+
+`App.OnLaunched`：
+
+1. 创建 `MainWindow`。
+2. 调用 `Activate()`。
+
+`MainWindow` 构造函数：
+
+1. 先创建 `PlayerViewModel`。
+2. 调用 `InitializeComponent()`。
+3. 订阅 ViewModel 事件。
+4. 设置 `MicaBackdrop`，类型为 `MicaKind.Base`。
+5. 开启自定义标题栏：
+   - `ExtendsContentIntoTitleBar=true`
+   - `SetTitleBar(AppTitleBar)`
+6. 将窗口尺寸设为 `1180 × 780` 像素。
+7. 将标题栏高度选项设为 `TitleBarHeightOption.Tall`。
+8. 订阅主题变化、Loaded 和 Closed。
+9. 应用上一次保存的外观模式。
+10. 做第一轮 UI 与响应式布局更新。
+
+ViewModel 构造阶段会立即读取 `playback-state.json`，恢复：
+
+- 循环模式
+- 随机开关
+- 音量
+- 静音
+- 外观模式
+- 上次曲目 ID
+- 上次播放位置
+
+此时尚未加载音乐库。
+
+### 6.2 Loaded 阶段
+
+`RootGrid_Loaded` 执行一次：
+
+1. 根据实际窗口尺寸计算响应式布局。
+2. 调用 `PlayerViewModel.InitializeAsync()`。
+3. `LibraryService.Restore()` 读取并清理 `library.json`。
+4. 将曲目转换为 `TrackItem`，加入完整集合和过滤集合。
+5. 选择上次曲目；找不到时选择第一首。
+6. 启动所有会话封面的后台任务，当前曲目优先。
+7. 调用 `SelectTrackAsync(current, autoplay=false, savedPosition)`：
+   - 解析文件为 `StorageFile`。
+   - 向 `MediaPlayer` 设置媒体源。
+   - `MediaOpened` 后设置保存位置。
+   - 保持暂停。
+8. 更新列表、空状态、正在播放页和底部栏。
+9. 尝试把初始焦点移出 `NavigationView` 默认折叠按钮。
+
+### 6.3 启动恢复的设计约束
+
+- 恢复曲目但不会自动播放，避免“应用一打开就发声”。
+- 如果保存的位置已经到达或超过时长，会回退到结束后约 50ms 之前。
+- 如果保存的曲目不存在，会选第一首并从头开始。
+- 如果音乐库为空，则进入标准空状态。
+
+### 6.4 关闭阶段
+
+`MainWindow.Closed`：
+
+1. 调用 `ViewModel.SaveState()`。
+2. 调用 `ViewModel.Dispose()`：
+   - 增加加载版本号。
+   - 取消封面任务。
+   - 再保存一次状态。
+   - 释放 `MediaPlayer`。
+
+常规暂停、模式变化、主题变化和关闭窗口都会触发状态保存；新切到的曲目会在后续位置更新、暂停或关闭时落盘。
+
+---
+
+## 7. 界面结构与视觉规范
+
+### 7.1 根布局
+
+`RootGrid` 三行：
+
+| 行 | 高度 | 内容 |
+|---|---|---|
+| 0 | 48 | 自定义标题栏 `AppTitleBar` |
+| 1 | `*` | `NavigationView` 和页面 |
+| 2 | `Auto` | 底部播放栏，默认 88 |
+
+根 Grid 设置：
+
+- `Background=Transparent`，让 `MicaBackdrop` 透过。
+- `AllowDrop=True`。
+- 拖入、拖离、释放事件。
+
+### 7.2 标题栏
+
+包含：
+
+- 系统强调色音乐图标底块。
+- 文字 `MPlayer`。
+- 右侧系统原生命令按钮。
+- 标题栏拖拽区域由 `SetTitleBar(AppTitleBar)` 提供。
+
+标题栏颜色不写死单一主题：
+
+- 前景：浅色主题 `#1A1A1A`，深色主题白色。
+- 非活动前景：浅色 `#606060`，深色 `#A0A0A0`。
+- 悬停背景：浅色 `#E5E5E5`，深色 `#3A3A3A`。
+- 按下背景：浅色 `#D6D6D6`，深色 `#484848`。
+- 标题栏背景和按钮默认背景为透明。
+
+### 7.3 NavigationView 侧栏
+
+参数：
+
+- `OpenPaneLength=224`
+- `CompactPaneLength=48`
+- `PaneDisplayMode=Left`
+- `IsPaneOpen=True`
+- `IsBackButtonVisible=Collapsed`
+- `IsSettingsVisible=False`
+- `AlwaysShowHeader=False`
+- `PaneTitle` 为空
+
+菜单项：
+
+1. 音乐库，Tag=`library`，默认选中。
+2. 正在播放，Tag=`nowPlaying`。
+3. 分隔线。
+4. 打开文件，Tag=`openFiles`，`SelectsOnInvoked=False`。
+5. 打开文件夹，Tag=`openFolder`，`SelectsOnInvoked=False`。
+
+PaneFooter：
+
+- `ThemeButton`
+- 文案：`外观：跟随系统 / 浅色 / 深色`
+- 每次点击循环主题。
+
+### 7.4 音乐库页面
+
+`LibraryPage` 三行：
+
+#### 顶部标题行
+
+- 左侧标题“音乐库”。
+- 副标题“播放和管理此电脑上的本地音乐”。
+- 右侧 `AutoSuggestBox`：
+  - 宽度 240。
+  - `PlaceholderText=搜索歌曲`。
+  - `QueryIcon=Find`。
+  - 当前使用 WinUI 默认样式。
+
+重要历史：曾尝试自定义“胶囊 + 左侧图标 + 自定义强调线”搜索框，后续按用户要求逐级回退，最终恢复到当前标准 `AutoSuggestBox`。不要在无新需求时重新引入自定义模板。
+
+#### 音乐库概览卡片
+
+- `CardBackgroundFillColorDefaultBrush`
+- `CardStrokeColorDefaultBrush`
+- CornerRadius 8
+- 46×46 音乐图标块
+- 标题“我的音乐”
+- `OverviewSubtitleText` 根据状态显示：
+  - 空：`打开本地音乐文件或文件夹`
+  - 正常：`N 首歌曲 · 本地媒体库`
+  - 搜索：`N 首歌曲 · 找到 M 首`
+- 右侧 `PlayAllButton`：
+  - `AccentButtonStyle`
+  - 原生 `SymbolIcon Symbol="Play"`
+  - 文案“播放全部”
+
+#### 歌曲区
+
+标题行：
+
+- `SubtitleTextBlockStyle` 的“歌曲”。
+- `QueueCountText` 圆角计数徽章。
+- 清空按钮，使用垃圾桶字形。
+
+表头列宽：
+
+```text
+34 | 40 | * | 64 | 46 | 30
+```
+
+对应：
+
+1. 播放符号
+2. 封面
+3. 标题与相对路径
+4. 格式
+5. 时长
+6. 移除
+
+列表行：
+
+- 最小高度 52。
+- 左侧 `Symbol.Play`，通过 `Viewbox` 缩到 12。
+- 36×36 封面框：
+  - 底层音乐图标。
+  - 上层 `Image Source="{x:Bind CoverImage, Mode=OneWay}"`。
+- 标题：`BodyStrongTextBlockStyle`，单行省略。
+- 相对路径：`CaptionTextBlockStyle`，单行省略。
+- 格式徽章：边框圆角 3，文本如 `FLAC`。
+- 时长：当前曲目播放后显示，否则通常为 `--:--`。
+- 移除按钮：`SmallIconButtonStyle`，Tag 绑定曲目 ID。
+
+空状态：
+
+- 音乐图标 56×56。
+- “音乐库中还没有歌曲”。
+- “打开文件、文件夹，或把音乐直接拖到窗口中”。
+- 两个按钮：打开文件、打开文件夹。
+
+搜索无结果：
+
+- 搜索图标。
+- “没有找到匹配的歌曲”。
+
+### 7.5 正在播放页面
+
+由 `NowPlayingPage` 承载，`ScrollViewer` + 居中 `StackPanel`。
+
+内容：
+
+- 封面区域 `NowPlayingArtwork`
+  - 宽高：普通 220，紧凑高度 140。
+  - CornerRadius 12。
+  - 无曲目：音乐图标。
+  - 有曲目无封面：标题首字母。
+  - 有封面：`NowPlayingCoverImage`。
+- 标题，最多 2 行，居中。
+- 元数据 `格式 · 相对路径`，最多 2 行。
+- 播放状态胶囊：`准备播放 / 正在打开 / 已暂停 / 正在播放`。
+- 信息卡片：
+  - 文件名
+  - 格式
+  - 所在目录（单行省略，Tooltip 显示完整路径）
+
+### 7.6 底部播放栏
+
+外层 `Border`：
+
+- `LayerFillColorDefaultBrush`
+- 顶部 `DividerStrokeColorDefaultBrush`
+
+`PlayerBarGrid` 三列：
+
+```text
+1* (MinWidth 170) | 1.45* (MinWidth 330) | 1* (MinWidth 140)
+```
+
+左侧：
+
+- 48×48 封面，CornerRadius 6。
+- 底层首字母。
+- 上层封面图片。
+- 当前标题。
+- `格式 · 相对路径`。
+
+中间：
+
+- 随机、上一首、播放/暂停、下一首、循环。
+- 进度行：
+  - 当前时间宽度 34。
+  - `SeekSlider` 范围 0～1000。
+  - 总时长宽度 34。
+
+右侧：
+
+- 静音按钮。
+- `VolumeSlider` 0～1，步进 0.01，宽 82。
+- 百分比文字，宽 32。
+
+### 7.7 控制图标规范
+
+当前控制按钮统一使用 WinUI 原生 `SymbolIcon`，不允许改回手写路径图标：
+
+| 控件 | Symbol |
+|---|---|
+| 正在播放导航 | `Play` |
+| 播放全部 | `Play` |
+| 列表播放列 | `Play` |
+| 随机 | `Shuffle` |
+| 上一首 | `Previous` |
+| 播放/暂停 | `Play` / `Pause` |
+| 下一首 | `Next` |
+| 列表循环 | `RepeatAll` |
+| 单曲循环 | `RepeatOne` |
+| 音量 | `Volume` |
+| 静音 | `Mute` |
+
+尺寸来自父按钮 `FontSize`：
+
+- 普通图标按钮：18。
+- 图标 ToggleButton：16。
+- 列表播放图标：Viewbox 12。
+- 播放圆按钮：36×36、圆角 18、Padding 0、内容居中、FontSize 18。
+
+这套选择源于一次图标迭代：手写 `Path`/Canvas 图标被判定过于简陋且存在裁切，最终改为 Windows 11 官方符号。
+
+### 7.8 拖放覆盖层
+
+`DropOverlay` 位于内容区和播放栏上方：
+
+- `SolidBackgroundFillColorBaseBrush`，不透明度 0.96。
+- 2px 系统强调色描边。
+- 图标 + “释放以添加到音乐库” + “支持文件与文件夹”。
+- `IsHitTestVisible=False`，不干扰 Drop 事件。
+
+### 7.9 InfoBar
+
+`StatusInfoBar`：
+
+- 位于右下角、播放栏上方。
+- `Margin=0,0,20,94`。
+- 最大宽度 560。
+- 可手动关闭。
+- Informational 消息 2.8 秒后自动关闭。
+- Error 不自动关闭。
+- 使用递增版本号避免旧定时器关闭新消息。
+
+### 7.10 响应式规则
+
+由 `RootGrid.SizeChanged` 触发。
+
+宽度小于 860：
+
+- `PaneDisplayMode=LeftCompact`
+- `IsPaneOpen=false`
+
+宽度大于等于 860：
+
+- `PaneDisplayMode=Left`
+- `IsPaneOpen=true`
+
+高度小于 650：
+
+- 播放栏高 76，否则 88。
+- 音乐库页 Padding：`20,12,20,14`，否则 `28,18,28,18`。
+- 正在播放封面：140，否则 220。
+- 正在播放 StackPanel Spacing：8，否则 14。
+- 正在播放内容上下边距：2，否则 12。
+
+### 7.11 关于页与许可页
+
+侧栏 PaneFooter 包含两个普通按钮：
+
+- `ThemeButton`：切换外观。
+- `AboutButton`：打开关于页。
+
+`AboutPage`：
+
+- 72×72 应用图标。
+- MPlayer、产品说明、`0.1.0-alpha.1` 信息版本和早期开发阶段标识。
+- 卡片显示 `Copyright 2026 MRG0721` 与“源代码的原创部分采用 Apache License 2.0 许可”。
+- `OpenSourceLicensesButton` 打开应用内许可页。
+- Microsoft 商标和不隶属/不背书说明。
+
+`LicensesPage`：
+
+- 顶部返回按钮和标题“开放源代码许可”。
+- 左侧 `LicenseList`：15 个许可/声明文档。
+- 右侧 `LicenseText`：只读、可选择、自动换行、等宽字体的文本查看区。
+- 大体积 Notice（>300KB）按选择加载并缓存于内存。
+- 许可文本来自程序集嵌入资源，不读取外部文件，也不发起网络请求。
+
+---
+
+## 8. 交互行为
+
+### 8.1 打开文件
+
+入口：
+
+- 侧栏“打开文件”
+- 空状态“打开文件”
+
+实现：
+
+1. 创建 `Windows.Storage.Pickers.FileOpenPicker`。
+2. 起始位置为音乐库，视图为列表。
+3. 使用 `InitializeWithWindow.Initialize` 绑定窗口句柄。
+4. 为全部支持扩展名添加过滤器。
+5. 调用 `PickMultipleFilesAsync()`。
+6. 把文件路径交给 `ViewModel.AddFilesAsync`。
+7. 新文件加入后立即启动封面读取。
+8. 如果原本没有当前曲目，第一首新歌会成为当前曲目并加载为暂停状态。
+
+### 8.2 打开文件夹
+
+入口：
+
+- 侧栏“打开文件夹”
+- 空状态“打开文件夹”
+
+实现：
+
+1. 创建 `FolderPicker`，添加 `*` 过滤器。
+2. 绑定窗口句柄。
+3. 在后台线程调用 `LibraryService.ScanFolder`。
+4. 递归枚举受支持音频。
+5. 将所选目录保存为 LibraryRoot。
+6. 添加新曲目并排队读取封面。
+
+### 8.3 拖放
+
+DragOver：
+
+- 仅接受 `StandardDataFormats.StorageItems`。
+- 操作类型 `Copy`。
+- 显示拖放覆盖层。
+- 拖放提示标题“添加到音乐库”。
+
+DragLeave：
+
+- 隐藏覆盖层。
+
+Drop：
+
+- 区分 `StorageFile` 和 `StorageFolder`。
+- 文件夹在后台递归扫描。
+- 合并文件列表。
+- 调用与文件选择相同的添加流程。
+
+### 8.4 搜索
+
+`SearchBox_TextChanged` 直接调用：
+
+```csharp
+ViewModel.ApplySearch(sender.Text);
+```
+
+搜索前先 `Trim()`，不区分大小写，匹配：
+
+- `Title`
+- `FileName`
+- `RelativePath`
+- `Extension`
+
+搜索结果通过重建 `FilteredTracks` 显示，完整 `Tracks` 不变。
+
+### 8.5 列表操作
+
+单击曲目行：
+
+- 调用 `SelectTrackAsync(track, autoplay: true, TimeSpan.Zero)`。
+
+移除按钮：
+
+- `Button.Tag` 携带曲目 ID。
+- 调用 `RemoveTrackAsync`。
+- 如果移除的是当前曲目，会停止当前播放，并选择删除位置附近的替代曲目，但不自动播放。
+
+清空按钮：
+
+- 先显示 `ContentDialog`。
+- 确认后调用 `ClearLibrary()`。
+- 只清理应用数据，不删除源文件。
+
+### 8.6 播放栏
+
+播放/暂停：
+
+- 切换 `MediaPlayer`。
+- 暂停状态且已到结尾附近时，先回到 0。
+
+上一首：
+
+- 当前播放位置超过 3 秒：回到当前曲目开头。
+- 否则按队列规则切到上一首。
+
+下一首：
+
+- 按当前循环/随机状态计算下一首。
+
+随机 Toggle：
+
+- 改变 `Shuffle`。
+- 清空本次会话随机历史。
+
+循环 Toggle：
+
+- 每次点击在 `All → One → Off → All` 间循环。
+- 内部枚举仍为 `All / One / Off`。
+
+静音：
+
+- 切换 `MediaPlayer.IsMuted`。
+
+音量：
+
+- 滑块变化调用 `SetVolume`。
+- 调整音量会自动解除静音。
+
+进度：
+
+- 滑块 0～1000 映射到 0～1。
+- `MainWindow._updatingUi` 防止程序更新滑块时反向触发 Seek。
+
+---
+
+## 9. 播放引擎与队列规则
+
+### 9.1 PlaybackService
+
+内部只持有一个 `MediaPlayer`：
+
+```csharp
+_player = new MediaPlayer
+{
+    AutoPlay = false
+};
+```
+
+订阅事件：
+
+- `MediaOpened`
+- `MediaEnded`
+- `MediaFailed`
+- `PlaybackSession.PlaybackStateChanged`
+- `PlaybackSession.PositionChanged`
+- `PlaybackSession.NaturalDurationChanged`
+- `CommandManager.NextReceived`
+- `CommandManager.PreviousReceived`
+
+系统下一首/上一首事件会把 `Handled=true`，再转发给 ViewModel 的队列逻辑。
+
+### 9.2 加载新曲目
+
+`SelectTrackAsync` 使用版本号防止异步竞态：
+
+- `_loadVersion`：每次发起新加载递增。
+- `_sourceVersion`：真正设置媒体源时的版本。
+- `_pendingTrackId`：等待打开的曲目 ID。
+
+流程：
+
+1. 暂停当前音频。
+2. 设置新当前曲目。
+3. 记录 `_pendingAutoplay` 与 `_pendingSeek`。
+4. 状态标记 `_isBusy=true`。
+5. 异步调用 `StorageFile.GetFileFromPathAsync`。
+6. 版本仍有效时调用 `MediaPlayer.Source = MediaSource.CreateFromStorageFile(file)`。
+7. `MediaOpened` 后：
+   - 校验版本和曲目 ID。
+   - 记录 `_sourceTrackId`。
+   - 读取自然时长。
+   - 更新系统媒体元数据。
+   - 触发当前封面读取。
+   - 应用待跳转位置。
+   - 根据 `_pendingAutoplay` 决定是否播放。
+
+如果中间又选择了另一首，旧异步结果会被版本检查丢弃。
+
+### 9.3 播放状态
+
+`PlaybackService.PlaybackState == MediaPlaybackState.Playing` 才视为“正在播放”。
+
+状态变化时：
+
+- 更新 `_isPlaying`。
+- 更新系统媒体状态。
+- 暂停时保存状态。
+- 触发 UI 更新。
+
+### 9.4 总时长
+
+- `MediaOpened` 时读取 `NaturalDuration`。
+- `NaturalDurationChanged` 也会更新。
+- `TrackItem.SetDuration` 更新列表显示。
+- 当前版本只对已经打开过的曲目设置时长；尚未播放/打开的曲目通常显示 `--:--`。
+
+### 9.5 结束行为
+
+`MediaEnded`：
+
+- 单曲循环：
+  - 位置归零。
+  - 重新 `Play()`。
+- 其他模式：
+  - 调用 `GetAdjacentTrackId(+1, fromEnded: true)`。
+  - 有下一首则加载并自动播放。
+  - 没有下一首则停在 0 并保存状态。
+
+`_handlingMediaEnded` 防止重复进入结束处理。
+
+### 9.6 顺序和循环
+
+当前索引来自完整 `_tracks`：
+
+```text
+target = currentIndex + direction
+```
+
+- 越界且 Off：返回 `null`。
+- 越界且 All/One：环形回绕。
+- 单曲循环的重复播放由 `MediaEnded` 先行处理，手动下一首仍正常移动。
+
+### 9.7 随机算法
+
+随机播放只在“下一首”方向生效。
+
+候选集合：
+
+```text
+所有不是当前曲目，且不在 shuffleHistory 中的曲目
+```
+
+候选用完时：
+
+- Off：返回 `null`，队列结束。
+- All/One：清空历史后，从“除当前曲目外”的集合重新选择。
+
+上一首不走随机算法，仍按队列索引前进。
+
+### 9.8 位置保存频率
+
+- 播放中位置变化：最多每 5 秒写一次状态。
+- 拖动进度：最多每 350ms 写一次状态。
+- 暂停、模式变化、音量变化、同一曲目重选/跳转、关闭窗口：立即保存。
+- 新曲目打开后：由播放位置节流、暂停或关闭窗口触发保存。
+
+异常退出时可能丢失最近约 5 秒的播放位置。
+
+### 9.9 系统媒体控制
+
+`UpdateMetadata`：
+
+```csharp
+controls.IsEnabled = true;
+controls.DisplayUpdater.Type = MediaPlaybackType.Music;
+controls.DisplayUpdater.MusicProperties.Title = track.Title;
+controls.DisplayUpdater.MusicProperties.Artist = "本地音乐";
+controls.DisplayUpdater.MusicProperties.AlbumTitle = track.Extension;
+controls.DisplayUpdater.Update();
+```
+
+`UpdateTransportStatus`：
+
+- 播放：`MediaPlaybackStatus.Playing`
+- 暂停：`MediaPlaybackStatus.Paused`
+
+所有 SMTC 调用都包在 try/catch 中，系统不支持时不影响应用内播放。
+
+---
+
+## 10. 音乐库服务
+
+### 10.1 支持扩展名
+
+`LibraryService.SupportedExtensions` 是唯一扩展名白名单，文件选择器和扫描器都依赖它：
+
+```csharp
+[
+    ".mp3",
+    ".flac",
+    ".wav",
+    ".m4a",
+    ".aac",
+    ".ogg",
+    ".opus"
+]
+```
+
+比较不区分大小写。
+
+### 10.2 Root 与 Track 关系
+
+`LibraryRoot` 表示一个被添加的目录：
+
+- `Id`：随机 4 字节十六进制，共 8 个字符。
+- `Path`：规范化后的绝对目录路径。
+
+`TrackEntry` 表示根目录下的一首曲目：
+
+- `Id`：曲目稳定 ID。
+- `RootId`：所属根目录。
+- `RelativePath`：相对于根目录的路径。
+- `Title`：当前来自不带扩展名的文件名。
+
+### 10.3 添加文件
+
+逐个文件处理：
+
+1. `Path.GetFullPath`。
+2. 确认文件存在且扩展名受支持。
+3. Root 使用该文件的父目录。
+4. 计算相对路径。
+5. 去重。
+6. 创建 TrackEntry。
+
+### 10.4 添加文件夹
+
+1. Root 使用用户选中的文件夹。
+2. `ScanFolder` 递归扫描。
+3. 排序后逐个加入。
+4. 返回按相对路径排序的新增曲目。
+
+### 10.5 扫描选项
+
+```csharp
+new EnumerationOptions
+{
+    RecurseSubdirectories = true,
+    IgnoreInaccessible = true,
+    ReturnSpecialDirectories = false,
+    AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.System
+}
+```
+
+含义：
+
+- 递归。
+- 忽略无权限目录。
+- 跳过重解析点，避免符号链接/目录联接循环。
+- 跳过 System 属性文件。
+- 不跳过 Hidden 文件。
+
+### 10.6 去重
+
+去重键：
+
+```text
+rootId + relativePath（不区分大小写）
+```
+
+这意味着：
+
+- 同一目录内重复添加同一首不会重复。
+- 同一个目录先按文件、再按目录添加会复用 Root，通常不会重复。
+- 特殊情况：如果一首深层文件先以“文件父目录”为 Root 添加，之后又以“更上层父文件夹”为 Root 添加，由于 RootId 和 RelativePath 均不同，可能形成两个条目。
+
+### 10.7 曲目 ID
+
+```text
+SHA256(lowercase(rootId + "|" + relativePath with '/' separators))
+取前 8 个字节
+转十六进制小写
+```
+
+特点：
+
+- 同一 Root 内路径不变时稳定。
+- 清空库后重新添加会生成新 RootId，因此曲目 ID 也会变化。
+
+### 10.8 路径安全检查
+
+同时执行两种检查：
+
+- 添加时：完整路径必须以 Root 前缀开头，相对路径不能以 `..` 开头，且不能再次是绝对路径。
+- 恢复时：`Path.GetFullPath(Path.Combine(root.Path, relativePath))` 仍必须位于 Root 下。
+
+用于防止手工修改 `library.json` 后越界访问其他文件。
+
+### 10.9 恢复清理
+
+`Restore()`：
+
+- Root 目录不存在：删除 Root。
+- Track 文件不存在：删除 Track。
+- Track 对应的 Root 无效：删除 Track。
+- 没有任何 Track 的 Root：删除 Root。
+- 有变化时重写 `library.json`。
+
+### 10.10 移除与清空
+
+- 移除单曲：从 `Tracks` 删除；Root 下没有其他曲目时一起删除 Root。
+- 清空：直接替换为空 `LibraryState`。
+- 两者都不操作真实音乐文件。
+
+---
+
+## 11. 封面即时读取
+
+### 11.1 设计原则
+
+按最终产品决策：
+
+- 不做应用级磁盘缓存。
+- 不创建 `covers` 目录。
+- 不持久化封面文件或字节。
+- 封面只在当前进程会话中保留。
+
+Windows 系统本身可能内部维护缩略图提供程序缓存，但 MPlayer 不读写自己的封面缓存。
+
+### 11.2 触发时机
+
+封面任务会在以下情况立即启动：
+
+- 启动恢复音乐库：当前曲目优先，其余曲目随后。
+- 打开文件或文件夹后：所有新增曲目。
+- 单击切歌：目标曲目。
+- `MediaOpened`：再次确认当前曲目封面。
+
+### 11.3 并发控制
+
+```csharp
+private const uint CoverDecodeWidth = 384;
+private readonly HashSet<string> _coverLoads;
+private readonly SemaphoreSlim _coverGate = new(3, 3);
+private readonly CancellationTokenSource _coverCancellation = new();
+```
+
+- 最多 3 个封面读取同时进行。
+- `_coverLoads` 防止同一曲目重复排队。
+- 已有封面的 Track 不再读取。
+- 应用关闭时取消等待中的任务。
+- 加载完成前再次确认 Track 仍在音乐库。
+
+### 11.4 实际读取流程
+
+```text
+EnsureCoverAsync(track)
+  ↓
+等待 _coverGate
+  ↓
+StorageFile.GetFileFromPathAsync(track.FilePath)
+  ↓
+file.GetThumbnailAsync(
+    ThumbnailMode.MusicView,
+    384,
+    ThumbnailOptions.ResizeThumbnail)
+  ↓
+检查 thumbnail
+  ├─ null：放弃
+  ├─ Type != ThumbnailType.Image：放弃，保留回退图标
+  └─ Size == 0：放弃
+  ↓
+thumbnail.Seek(0)
+BitmapImage { DecodePixelWidth = 384 }
+  ↓
+SetSourceAsync(thumbnail)
+  ↓
+track.SetCover(bitmap)
+```
+
+`ThumbnailType.Image` 检查很关键：没有封面的音频可能返回系统通用图标，当前实现会把它当作 `Icon` 丢弃，继续显示自定义回退。
+
+### 11.5 UI 更新
+
+列表：
+
+- `TrackItem.CoverImage` 变化触发 `INotifyPropertyChanged`。
+- `x:Bind CoverImage, Mode=OneWay` 自动更新对应行。
+
+底部栏和正在播放页：
+
+- 只有当该曲目是当前曲目时，封面加载完才触发 `StateChanged`。
+- `MainWindow.UpdateUiState()` 更新 `PlayerArtworkImage` 和 `NowPlayingCoverImage`。
+
+### 11.6 回退状态矩阵
+
+| 条件 | 列表 | 底部播放栏 | 正在播放页 |
+|---|---|---|---|
+| 无曲目 | 不显示行 | 首字母 `M` | 音乐图标 |
+| 当前曲目无封面 | 音乐图标 | 标题首字母 | 标题首字母 |
+| 当前曲目有封面 | 封面 | 封面 | 封面 |
+| 非当前曲目有封面 | 封面 | 不适用 | 不适用 |
+
+### 11.7 已验证格式
+
+- 带内嵌封面的 FLAC：成功提取并显示。
+- 无封面的 WAV：返回非图片缩略图或被忽略，保持回退。
+- 实测封面读取约 40ms（本机样本，不代表所有文件）。
+- 验证后数据目录不存在任何图片缓存文件。
+
+---
+
+## 12. 主题、Mica 与标题栏
+
+### 12.1 外观模式
+
+枚举：
+
+```csharp
+public enum AppThemeMode
+{
+    System,
+    Light,
+    Dark
+}
+```
+
+切换顺序固定为：
+
+```text
+System → Light → Dark → System
+```
+
+### 12.2 XAML 主题
+
+`ApplyTheme`：
+
+```text
+System → ElementTheme.Default
+Light  → ElementTheme.Light
+Dark   → ElementTheme.Dark
+```
+
+设置到 `RootGrid.RequestedTheme`，主题资源向所有子控件传播。
+
+### 12.3 Mica
+
+构造函数中设置：
+
+```csharp
+SystemBackdrop = new MicaBackdrop
+{
+    Kind = MicaKind.Base
+};
+```
+
+`RootGrid` 背景透明，页面大面积容器使用半透明 Fluent 资源，不绘制复杂背景图。
+
+最低目标系统是 Windows 10 19041，但 Mica 的完整视觉体验以 Windows 11 为准；旧系统由 Windows App SDK 负责降级。
+
+### 12.4 标题栏主题联动
+
+- 监听 `RootGrid.ActualThemeChanged`。
+- 每次实际主题改变时重新设置 `AppWindow.TitleBar`。
+- 系统模式下 `ElementTheme.Default` 跟随 Windows 应用主题。
+- 不强制 `CoreWebView2Profile.PreferredColorScheme`，因为项目已不使用 WebView。
+
+### 12.5 系统强调色
+
+所有主要强调色使用：
+
+- `AccentFillColorDefaultBrush`
+- `AccentTextFillColorPrimaryBrush`
+- `AccentButtonStyle`
+
+没有在业务 UI 中硬编码“Windows 默认蓝”。系统强调色变化时，按钮、选中标记、播放圆按钮等会随之变化。
+
+---
+
+## 13. 数据目录与持久化格式
+
+### 13.1 数据目录选择
+
+`AppPaths.DataDirectory` 使用懒加载，只解析一次。
+
+优先级：
+
+1. `%LocalAppData%\MPlayer`
+2. 可执行文件旁的 `MPlayerData`
+3. `%TEMP%\MPlayer`
+
+每个候选目录都会进行可写探测：
+
+```text
+创建目录
+写入 .write-test-{PID}
+删除探测文件
+```
+
+全部失败时直接创建临时目录并返回。
+
+### 13.2 数据文件
+
+```text
+{DataDirectory}/
+├─ library.json
+├─ playback-state.json
+├─ playback-state.json.tmp   （写入中短暂存在）
+├─ library.json.tmp          （写入中短暂存在）
+└─ mplayer.log
+```
+
+不存在封面缓存文件。
+
+### 13.3 `library.json`
+
+JSON 使用 Web 默认命名策略，即 camelCase，格式化缩进。
+
+示意：
+
+```json
+{
+  "roots": [
+    {
+      "id": "a1b2c3d4",
+      "path": "D:\\Music\\Library"
+    }
+  ],
+  "tracks": [
+    {
+      "id": "0123456789abcdef",
+      "rootId": "a1b2c3d4",
+      "relativePath": "Artist\\Album\\track.flac",
+      "title": "track"
+    }
+  ]
+}
+```
+
+写入方式：
+
+1. 写入 `library.json.tmp`。
+2. `File.Move(tmp, target, overwrite: true)` 原子替换。
+
+加载损坏 JSON 时静默回退为空库。
+
+### 13.4 `playback-state.json`
+
+枚举使用 `JsonStringEnumConverter` 存成字符串。
+
+示意：
+
+```json
+{
+  "currentTrackId": "0123456789abcdef",
+  "positionSeconds": 42.75,
+  "repeatMode": "All",
+  "shuffle": false,
+  "volume": 0.8,
+  "isMuted": false,
+  "themeMode": "System"
+}
+```
+
+默认值：
+
+| 字段 | 默认 |
+|---|---|
+| `currentTrackId` | `null` |
+| `positionSeconds` | `0` |
+| `repeatMode` | `All` |
+| `shuffle` | `false` |
+| `volume` | `0.8` |
+| `isMuted` | `false` |
+| `themeMode` | `System` |
+
+加载或保存异常会写入日志并回退默认值/忽略失败。
+
+### 13.5 兼容性
+
+- 反序列化默认忽略未知 JSON 字段。
+- 旧版本遗留的 `root.hostName` 之类字段不会影响当前模型。
+- 当前没有显式 schema version 字段。
+- 删除或重命名字段时需要评估旧文件的兼容处理。
+
+---
+
+## 14. 日志与错误处理
+
+### 14.1 AppLog
+
+日志文件：
+
+```text
+{DataDirectory}/mplayer.log
+```
+
+单行格式：
+
+```text
+2026-12-23T23:31:32.1234567+08:00 [INFO] message
+2026-12-23T23:31:32.1234567+08:00 [ERROR] message: exception
+```
+
+特点：
+
+- 静态全局锁，线程安全。
+- 同步追加。
+- 目录或写入失败时静默忽略，日志永不阻止应用启动。
+
+当前会记录：
+
+- 打开媒体文件。
+- `Media opened` 和时长。
+- `Media ended`。
+- `Media failed`。
+- 封面读取成功。
+- 封面读取异常。
+- 文件/文件夹选择器异常。
+- 添加、扫描、拖放异常。
+- 状态加载/保存异常。
+
+注意：媒体打开失败日志包含完整源路径，日志只保存在本地。
+
+### 14.2 用户可见反馈
+
+使用底部右侧 `InfoBar`：
+
+| 场景 | 级别 | 关闭 |
+|---|---|---|
+| 添加成功 | Informational | 2.8 秒 |
+| 重复歌曲 | Informational | 2.8 秒 |
+| 空文件夹 | Informational | 2.8 秒 |
+| 随机开启/关闭 | Informational | 2.8 秒 |
+| 循环模式切换 | Informational | 2.8 秒 |
+| 主题切换 | Informational | 2.8 秒 |
+| 无法打开选择器 | Error | 手动 |
+| 无法打开媒体 | Error | 手动 |
+| 播放失败 | Error | 手动 |
+| 扫描/拖放失败 | Error | 手动 |
+
+### 14.3 状态异常
+
+| 情况 | 行为 |
+|---|---|
+| `library.json` 损坏 | 按空库启动 |
+| `playback-state.json` 损坏 | 记录错误，使用默认状态 |
+| 状态保存失败 | 记录错误，播放继续 |
+| 音源文件消失 | 启动恢复时从库中移除 |
+| 媒体格式不支持 | `MediaFailed` → InfoBar Error |
+| 封面读取失败 | 记录日志，保留回退图标 |
+| 弹窗被关闭 | 保持当前状态不变 |
+
+---
+
+## 15. 核心类与接口速查
+
+### 15.1 `PlayerViewModel`
+
+主要公开属性：
+
+| 属性 | 类型 | 说明 |
+|---|---|---|
+| `FilteredTracks` | `ObservableCollection<TrackItem>` | 列表绑定源 |
+| `Tracks` | `IReadOnlyList<TrackItem>` | 完整队列 |
+| `CurrentTrack` | `TrackItem?` | 当前曲目 |
+| `HasTracks` | `bool` | 音乐库非空 |
+| `HasVisibleTracks` | `bool` | 搜索结果非空 |
+| `TrackCount` | `int` | 完整数量 |
+| `VisibleTrackCount` | `int` | 过滤后数量 |
+| `IsPlaying` | `bool` | 是否播放中 |
+| `IsBusy` | `bool` | 是否正在打开媒体 |
+| `IsMuted` | `bool` | 静音 |
+| `Shuffle` | `bool` | 随机 |
+| `Volume` | `double` | 0～1 |
+| `RepeatMode` | `RepeatMode` | 循环模式 |
+| `ThemeMode` | `AppThemeMode` | 外观模式 |
+| `Position` | `TimeSpan` | 当前进度 |
+| `Duration` | `TimeSpan` | 总时长 |
+| `ProgressValue` | `double` | 0～1000 |
+| `SearchQuery` | `string` | 搜索词 |
+| `CurrentTitle` | `string` | 当前标题或占位 |
+| `CurrentMeta` | `string` | 格式与相对路径 |
+| `PlaybackStatusText` | `string` | 中文状态 |
+| `RepeatModeLabel` | `string` | 中文模式 |
+| `ThemeModeLabel` | `string` | 中文主题 |
+
+主要方法：
+
+| 方法 | 说明 |
+|---|---|
+| `InitializeAsync()` | 恢复音乐库和当前曲目 |
+| `ApplySearch(string?)` | 更新过滤结果 |
+| `AddFilesAsync(...)` | 添加多个文件 |
+| `AddScannedFolderAsync(...)` | 添加预扫描文件夹 |
+| `RemoveTrackAsync(id)` | 移除单曲 |
+| `ClearLibrary()` | 清空库 |
+| `SelectTrackAsync(track, autoplay, startAt)` | 选择/打开曲目 |
+| `TogglePlayPauseAsync()` | 播放/暂停 |
+| `PlayAllAsync()` | 从第一首播放 |
+| `NextAsync(bool)` | 下一首 |
+| `PreviousAsync()` | 上一首或回到开头 |
+| `SeekToFraction(double)` | 按 0～1 定位 |
+| `SeekBy(TimeSpan)` | 相对定位 |
+| `SetVolume(double)` | 设置音量并解除静音 |
+| `ToggleMute()` | 切换静音 |
+| `ToggleShuffle()` | 切换随机 |
+| `CycleRepeatMode()` | 切换循环 |
+| `SetThemeMode(mode)` | 设置外观 |
+| `SaveState()` | 写播放状态 |
+| `Dispose()` | 取消封面任务并释放 MediaPlayer |
+
+事件：
+
+| 事件 | 触发 |
+|---|---|
+| `StateChanged` | 需要刷新底部栏/正在播放/列表选中 |
+| `LibraryChanged` | 曲目集合或过滤结果变化 |
+| `Notification` | 需要 InfoBar 轻量通知 |
+
+### 15.2 `PlaybackService`
+
+事件：
+
+- `MediaOpened`
+- `MediaEnded`
+- `MediaFailed`
+- `PlaybackStateChanged`
+- `PositionChanged`
+- `DurationChanged`
+- `NextRequested`
+- `PreviousRequested`
+
+方法/属性：
+
+- `PlaybackState`
+- `Position`
+- `Duration`
+- `Volume`
+- `IsMuted`
+- `SetSource(StorageFile)`
+- `ClearSource()`
+- `Play()`
+- `Pause()`
+- `UpdateMetadata(TrackItem)`
+- `UpdateTransportStatus(bool)`
+- `Dispose()`
+
+### 15.3 `LibraryService`
+
+方法：
+
+- `Restore()`
+- `ScanFolder(string)`
+- `AddFiles(IEnumerable<string>)`
+- `AddScannedFolder(string, IReadOnlyList<string>)`
+- `RemoveTrack(string)`
+- `ClearTracks()`
+
+### 15.4 `StateService`
+
+- `Load() → AppPlaybackState`
+- `Save(AppPlaybackState)`
+
+### 15.5 模型
+
+`TrackData`：
+
+```csharp
+record TrackData(
+    string Id,
+    string RootId,
+    string RelativePath,
+    string FilePath,
+    string Title,
+    string FileName,
+    string Extension)
+```
+
+`TrackItem`：
+
+- 不可变身份属性：`Id / RootId / RelativePath / FilePath / Title / FileName / Extension`
+- 可变通知属性：`DurationText / CoverImage / HasCover`
+- 静态工具：`FormatTime(TimeSpan)`
+
+`UserNotification`：
+
+```csharp
+record UserNotification(string Message, bool IsError = false)
+```
+
+---
+
+## 16. 构建、运行与发布产物
+
+### 16.1 Visual Studio
+
+1. 打开 `MPlayer.sln`。
+2. 选择 `Debug | x64` 或 `Release | x64`。
+3. 生成 `MPlayer.App`。
+
+### 16.2 命令行
+
+Debug：
+
+```powershell
+& 'C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe' `
+  '.\src\MPlayer.App\MPlayer.App.csproj' `
+  /restore /m /p:Configuration=Debug /p:Platform=x64 /p:NuGetAudit=false /v:minimal
+```
+
+Release：
+
+```powershell
+& 'C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe' `
+  '.\MPlayer.sln' `
+  /restore /m /p:Configuration=Release /p:Platform=x64 /p:NuGetAudit=false /v:minimal
+```
+
+### 16.3 输出路径
+
+Debug：
+
+```text
+src\MPlayer.App\bin\x64\Debug\net11.0-windows10.0.26100.0\win-x64\
+```
+
+Release：
+
+```text
+src\MPlayer.App\bin\x64\Release\net11.0-windows10.0.26100.0\win-x64\
+```
+
+可执行文件：
+
+```text
+MPlayer.exe
+```
+
+### 16.4 发布目录特点
+
+- 因为 `WindowsAppSDKSelfContained=true`，目录文件较多。
+- 包含大量 Windows App SDK/WinUI/DirectML/本地化资源。
+- 可能包含传递依赖 `WebView2Loader.dll`，但应用不使用 WebView。
+- 不包含音乐文件。
+- 不包含用户数据目录。
+- 不包含封面缓存。
+
+### 16.5 解决方案配置
+
+`.sln` 中显示 `x86` 配置，但项目只有 x64，Visual Studio 将 `x86` 映射到项目的 `Debug|x64` / `Release|x64`。实际仍只构建 x64。
+
+---
+
+## 17. 开发与调试指南
+
+### 17.1 修改 UI
+
+主要改动位置：
+
+- 布局、控件、资源：`MainWindow.xaml`
+- UI 同步：`MainWindow.xaml.cs`
+- 状态与业务：`PlayerViewModel.cs`
+
+修改 XAML 控件后，确认：
+
+- 控件 `x:Name` 是否在代码中使用。
+- 事件处理器签名是否匹配。
+- 是否仍使用 `ThemeResource` 而不是硬编码浅/深色。
+- 窄窗口和较矮窗口是否仍能完整显示。
+- 无障碍名称和 Tooltip 是否保留。
+
+### 17.2 修改播放逻辑
+
+重点文件：
+
+- `PlaybackService.cs`：底层 `MediaPlayer` 事件。
+- `PlayerViewModel.cs`：队列和状态机。
+- `MainWindow.xaml.cs`：按钮事件与控件状态。
+
+不要同时维护两套播放状态源。当前唯一业务状态源是 `PlayerViewModel`。
+
+### 17.3 增加支持格式
+
+修改 `LibraryService.SupportedExtensions`。
+
+受它影响的地方：
+
+- `FileOpenPicker` 过滤器自动增加。
+- 文件夹扫描白名单自动增加。
+- 拖放文件过滤自动使用新列表。
+
+修改后应测试：
+
+- `MediaPlayer` 是否能打开。
+- 时长是否可读。
+- 封面是否可读。
+- 损坏文件是否能触发 InfoBar。
+
+### 17.4 修改持久化模型
+
+涉及：
+
+- `LibraryModels.cs`
+- `AppPlaybackState.cs`
+- `LibraryService.cs`
+- `StateService.cs`
+
+建议：
+
+- 新字段必须有安全默认值。
+- 避免修改已有字段含义。
+- 需要变更时增加版本字段和迁移逻辑。
+- 用真实旧版数据文件做反序列化验证。
+
+### 17.5 调试数据目录
+
+正常机器：
+
+```text
+%LocalAppData%\MPlayer
+```
+
+在受限会话或开发验证中，如果首选目录不可写，应用可能使用：
+
+```text
+{可执行文件目录}\MPlayerData
+```
+
+因此调试时先确认日志实际写到哪里。
+
+### 17.6 UI Automation 冒烟测试
+
+项目当前没有自动化测试工程，但 WinUI 控件暴露了 AutomationId。
+
+典型定位方式：
+
+- `PlayAllButton`
+- `PlayPauseButton`
+- `PreviousButton`
+- `NextButton`
+- `ShuffleToggle`
+- `RepeatToggle`
+- `MuteButton`
+- `SeekSlider`
+- `VolumeSlider`
+- `SearchBox`
+- `ThemeButton`
+- `LibraryNavItem`
+- `NowPlayingNavItem`
+- `TrackList`
+- `CurrentTitleText`
+- `CurrentTimeText`
+- `TotalDurationText`
+- `QueueCountText`
+- `OverviewSubtitleText`
+
+可使用 PowerShell + `UIAutomationClient`：
+
+```powershell
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+
+$process = Get-Process MPlayer
+$root = [System.Windows.Automation.AutomationElement]::FromHandle(
+    $process.MainWindowHandle)
+
+$condition = [System.Windows.Automation.PropertyCondition]::new(
+    [System.Windows.Automation.AutomationElement]::AutomationIdProperty,
+    'PlayPauseButton')
+
+$button = $root.FindFirst(
+    [System.Windows.Automation.TreeScope]::Descendants,
+    $condition)
+
+$button.GetCurrentPattern(
+    [System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+```
+
+### 17.7 截图验证
+
+WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
+
+注意：
+
+- PowerShell 进程应先调用 `SetProcessDPIAware()`，否则高分屏下窗口矩形会被虚拟化。
+- 交互触发的焦点框可能出现在截图中，不代表鼠标点击时也显示。
+
+### 17.8 临时测试数据
+
+可以对 Debug 输出目录下的 `MPlayerData` 写入测试 `library.json` 与 `playback-state.json`。
+
+测试完后应删除该目录，避免影响下一次验证。Release 输出目录在交付前应保持无 `MPlayerData`。
+
+---
+
+## 18. 测试与验证记录
+
+当前没有 xUnit/NUnit/Playwright 等自动化测试项目。以下为历次开发中实际执行过的构建、窗口和 UI Automation 冒烟验证。
+
+### 18.1 构建
+
+- Debug x64：多次无警告通过。
+- Release x64：最终版本无警告通过。
+- 当前 Release 可执行文件可启动并显示空状态。
+
+### 18.2 音频播放
+
+使用 4 秒 PCM WAV 测试文件验证：
+
+- 真实 `MediaPlayer` 打开媒体，时长显示 `0:04`。
+- 播放按钮切换为暂停图标。
+- 当前时间从 `0:00` 推进到 `0:01+`。
+- 暂停后时间停止。
+- 列表循环下播放结束自动重播。
+
+使用三首 WAV 验证：
+
+- 第一首结束后自动打开并播放第二首。
+- 下一首切到第三首。
+- 在第三首播放 3 秒内点击上一首，切回第二首。
+
+### 18.3 队列与控件
+
+已验证：
+
+- 搜索 `zzzz` 显示 0 条结果，副标题显示“找到 0 首”。
+- 搜索 `Test` 显示 1 条。
+- 清空搜索后恢复完整数量。
+- 进度滑块 500 对应约 50% 位置。
+- 音量 35%。
+- 重复 Toggle 状态：All → One → Off → All。
+- 随机 Toggle 开关。
+- 静音与取消静音。
+- 移除曲目后数量为 0，显示空状态，播放器复位。
+- 清空操作使用内容确认对话框。
+
+### 18.4 状态恢复
+
+验证过的恢复项：
+
+- 当前曲目。
+- 暂停位置约 2 秒。
+- 音量 35%。
+- 随机开启。
+- 深色/外观模式。
+
+退出再启动后均能正确恢复。
+
+### 18.5 主题
+
+- 跟随系统能读取 Windows 主题。
+- 手动浅色、深色可以切换。
+- 切回跟随系统后会重新使用系统主题。
+- 标题栏前景、悬停、按下颜色跟随主题。
+- Mica 表面和主题资源正常。
+
+### 18.6 封面
+
+- 真实 FLAC（约 20MB）内嵌封面成功读取。
+- 读取约 40ms。
+- 列表行、底部播放栏、正在播放页同时显示封面。
+- 无封面 WAV 不会误用系统通用图标，正确回退。
+- 数据目录无图片缓存文件。
+
+### 18.7 窗口缩放
+
+验证过：
+
+- 默认 1180×780。
+- 约 1000×640 时切换为紧凑导航。
+- 播放栏降到 76。
+- 音乐库页面和正在播放页仍可用。
+- 紧凑高度下正在播放封面缩小为 140。
+
+### 18.8 图标
+
+- 官方 `SymbolIcon` 播放、暂停、上一首、下一首、随机、循环、单曲循环、音量、静音均可显示。
+- 播放圆按钮和暂停双竖条居中。
+- 单曲循环使用官方 `RepeatOne` 字形。
+
+### 18.9 关于页与内嵌许可
+
+- 侧栏“关于”按钮能打开关于页。
+- 关于页显示 `版本 0.1.0-alpha.1 · 早期开发阶段` 与 `Copyright 2026 MRG0721`。
+- “开放源代码许可”页显示 15 个文档。
+- MPlayer 许可文档以 `Copyright 2026 MRG0721` 和 Apache-2.0 开头。
+- 选择 Windows App SDK 第三方声明时，334,621 字符的文本可从内嵌资源加载。
+- 加载大文本期间进程保持响应。
+- 许可列表项使用可读的 `Title · Subtitle` 自动化名称。
+
+---
+
+## 19. 已知限制与技术债
+
+### 19.1 功能限制
+
+- 不解析歌手、专辑、年份、歌词、曲目编号。
+- 标题来自文件名，不来自标签。
+- 不读取同目录 `cover.jpg/folder.jpg`。
+- 不写封面磁盘缓存，因此每次启动都会重新请求系统缩略图。
+- 不保证所有 FLAC/OGG/M4A 文件的内嵌封面都能被系统缩略图提供程序识别。
+- 非当前且未打开过的曲目时长显示 `--:--`。
+- 不支持无间隙播放、淡入淡出、交叉淡化、均衡器、播放速度。
+- 不支持 CUE、APE、DSF、WMA 等格式。
+- 不支持歌词页、专辑页、艺术家页。
+- 不支持手动拖拽重排队列。
+- 不支持托盘、关闭到托盘、全局快捷键。
+- 不支持文件关联和命令行打开文件。
+- 不支持单实例激活。
+- 没有安装包、代码签名、自动更新。
+- 没有应用自定义 `.ico`，可执行文件仍使用默认 WinUI/系统图标外观。
+
+### 19.2 播放边界
+
+- 冷门或不完整文件可能触发 `MediaFailed`，当前不会自动跳到下一首。
+- `MediaFailed` 后不会主动清空 Source。
+- 系统媒体控制的播放/暂停由 `MediaPlayer` 默认处理，上一首/下一首由自定义命令管理器处理，尚未覆盖全部 SMTC 命令行为。
+- 系统媒体封面未单独上传，只设置标题、艺术家和“专辑=格式”。
+
+### 19.3 数据结构边界
+
+- `library.json` 和 `playback-state.json` 无显式 schema version。
+- 特殊添加顺序下可能因 Root 不同出现重复曲目。
+- `LibraryService.SaveState()` 本身不捕获所有 I/O 异常；虽然数据目录会先做可写探测，磁盘写失败仍可能向上抛出。
+- 清空后所有 RootId 和曲目 ID 会重新生成。
+
+### 19.4 封面边界
+
+- 强依赖 Windows 音乐缩略图提供程序。
+- 以 384 像素宽解码并保存在内存。
+- 大音乐库会同时长期持有全部成功读取的封面 `BitmapImage`，内存占用随曲库增长。
+- 当前没有列表虚拟化感知的“仅可见项读取”策略。
+
+### 19.5 代码结构边界
+
+- `MainWindow.xaml` 和 `MainWindow.xaml.cs` 较大，页面尚未拆成独立 `UserControl`。
+- ViewModel 不使用 `INotifyPropertyChanged`，UI 通过集中事件手动同步。
+- 无自动化单元测试或集成测试工程。
+- 初始焦点曾出现落在 NavigationView 折叠按钮并显示焦点框的问题；当前保留 `InitialFocusSink` 及延迟聚焦逻辑，但该方案依赖 WinUI 内部焦点时序，换控件版本后应重新验证。
+- `LibraryChanged` 和 `StateChanged` 可能在同一操作中触发多次 UI 更新；当前曲库规模下可接受。
+
+### 19.6 发布边界
+
+- 只发布 x64。
+- 非 MSIX 应用，不具备包身份。
+- 依赖本机 .NET 运行时与 WebView2Loader 等传递产物；虽然不使用 WebView，但 Windows App SDK 依赖仍存在。
+
+---
+
+## 20. 设计决策记录
+
+### D-001：纯 WinUI 3，而不是 WebView 混合前端
+
+结论：
+
+- 当前版本完全移除 Web 前端和消息桥。
+- 使用原生 WinUI 控件和 C#。
+
+原因：
+
+- 更符合 Windows 11 原生观感。
+- 直接使用 Mica、主题、强调色、键盘和无障碍体系。
+- 减少 WebView 状态同步、虚拟域名和浏览器生命周期复杂度。
+- 可直接使用原生 `MediaPlayer` 和 SMTC。
+
+### D-002：使用 MediaPlayer 作为唯一播放引擎
+
+结论：
+
+- 不使用 HTMLAudioElement。
+- 不使用 NAudio 等第三方播放库。
+
+原因：
+
+- 与 Windows 11 系统媒体体验一致。
+- 无需额外依赖。
+- 支持常见本地格式和系统媒体控件。
+
+### D-003：音乐库用目录引用，不复制文件
+
+原因：
+
+- 避免占用双倍磁盘。
+- 文件移动后允许启动时自动清理。
+- 用户能预期“移除/清空”不会删除原文件。
+
+### D-004：不缓存封面
+
+结论：
+
+- 封面只在会话内存保留。
+- 不创建封面目录。
+
+原因：
+
+- 用户明确要求“打开文件时即时读取，没有必要缓存”。
+
+### D-005：封面通过系统音乐缩略图读取
+
+原因：
+
+- 无需引入尚未采用的 TagLibSharp 包。
+- 与 Windows Shell 的音乐封面解析保持一致。
+- 用 `ThumbnailType.Image` 区分真实图片与通用图标。
+
+### D-006：控制图标使用官方 SymbolIcon
+
+结论：
+
+- 播放、暂停、上一首、下一首、随机、循环、音量、静音使用 `SymbolIcon`。
+
+原因：
+
+- 与 Windows 11 原生 Fluent 字形一致。
+- 字形尺寸和光学校准由系统处理。
+- 手写路径图标被用户评价为简陋且存在裁切风险。
+
+### D-007：搜索框保持标准 AutoSuggestBox
+
+结论：
+
+- 当前搜索框是 WinUI 默认 `AutoSuggestBox`。
+
+原因：
+
+- 曾实现自定义胶囊、浅填充、自绘强调线和 Windows 设置式底边强调线。
+- 多次视觉迭代后，用户最终要求回退到自定义之前的版本。
+- 因此当前设计规范恢复为默认 `AutoSuggestBox`。
+
+### D-008：主题顺序固定为 System → Light → Dark
+
+原因：
+
+- 单一按钮即可完成三态切换。
+- 状态持久化后跨启动一致。
+
+### D-009：重启后暂停而不是自动续播
+
+原因：
+
+- 避免启动即发声。
+- 对桌面应用更可预期。
+
+### D-010：非打包、自包含 Windows App SDK
+
+原因：
+
+- 开发调试简单。
+- 不受 MSIX 打包路径和文件访问能力限制。
+- Windows App SDK 运行时可随目录部署。
+
+### D-011：源代码的原创部分采用 Apache-2.0，第三方组件保持独立许可
+
+结论：
+
+- MPlayer 源代码的原创部分采用 `Apache-2.0`。
+- Windows App SDK、WinUI、Windows ML Runtime、WebView2 等继续适用各自许可证。
+- 发布包不能整体声称“仅受 Apache-2.0 约束”。
+
+原因：
+
+- Microsoft Windows App SDK NuGet 二进制带有微软自身的可分发代码条款。
+- Apache-2.0 不要求把微软二进制重新许可为 Apache-2.0，兼容性明显优于 GPL-2.0-only。
+- 项目需要清晰区分原创代码许可证与第三方组件许可证。
+
+---
+
+## 21. 演进历史
+
+### 阶段一：WebView2 + HTML 播放器
+
+- 初版用 WinUI 3 壳承载 WebView2。
+- Web 侧使用 `HTMLAudioElement`。
+- 本地目录通过虚拟域名映射。
+- 使用 JSON WebMessage 桥。
+- 功能包括队列、搜索、播放模式、状态恢复。
+
+### 阶段二：界面风格演进
+
+依次尝试过：
+
+1. 深色青蓝现代面板。
+2. Groove Music 风格：
+   - 左侧导航。
+   - 渐变色头图。
+   - 底部播放栏。
+3. WinUI 3 / Windows 11 Fluent 风格：
+   - 中性 Mica 表面。
+   - 原生色板。
+   - 更简洁的布局。
+4. 纯 WinUI 3：
+   - 删除 HTML/CSS/JS。
+   - 删除 WebMessage 桥。
+   - 删除虚拟域名映射。
+   - 使用原生 XAML 和 `MediaPlayer`。
+
+### 阶段三：纯 WinUI 核心化
+
+完成：
+
+- `NavigationView`。
+- `ListView`。
+- `MediaPlayer`。
+- `StateService`。
+- Mica。
+- 自定义标题栏。
+- SMTC。
+- 拖放。
+- 响应式布局。
+
+### 阶段四：控制图标迭代
+
+迭代顺序：
+
+1. `FontIcon` 字符字形。
+2. 手写 `PathIcon`，出现视口裁切。
+3. `Viewbox + Canvas + Path`，仍被认为简陋。
+4. 最终改为官方 `SymbolIcon`。
+
+最终规范见 7.7。
+
+### 阶段五：封面
+
+实现：
+
+- Windows 音乐缩略图即时读取。
+- 3 路并发。
+- 只保留内存。
+- 列表、底部栏、正在播放页统一显示。
+
+### 阶段六：搜索框试验与回退
+
+依次发生：
+
+1. 自定义胶囊搜索框。
+2. 尝试复刻 Windows 设置“搜索设置”底部强调线。
+3. 回退到胶囊内缩强调线。
+4. 最终回退到标准 `AutoSuggestBox`。
+
+---
+
+## 22. 常见问题
+
+### Q1：为什么 Release 目录里有 `WebView2Loader.dll`？
+
+它来自 Windows App SDK / WinUI 的传递依赖。项目没有 WebView 源码、WebMessage 桥，也没有 WebView2 显式 PackageReference；当前应用运行不依赖 Web 页面。
+
+### Q2：为什么重启后歌曲是暂停的？
+
+这是有意设计。应用恢复当前曲目、进度和音量，但不会启动时自动发声。
+
+### Q3：为什么列表里很多时长是 `--:--`？
+
+当前不解析标签时长，也不预扫描全部音频时长；只有曲目被 `MediaPlayer` 打开后才获得 `NaturalDuration`。
+
+### Q4：为什么有歌曲没有封面？
+
+可能原因：
+
+- 文件没有内嵌封面。
+- 系统缩略图提供程序不支持该标签布局。
+- 返回的是 `ThumbnailType.Icon`，被主动忽略。
+- 文件损坏或不可读。
+
+此时使用音乐图标或首字母回退，不影响播放。
+
+### Q5：封面会在哪里缓存？
+
+应用不缓存封面。
+
+### Q6：移除或清空会删除音乐吗？
+
+不会。只修改 `library.json` 和内存集合。
+
+### Q7：为什么歌曲启动后自动消失？
+
+`Restore()` 会检查根目录和文件是否存在；源文件被移动、重命名或删除时会从音乐库移除。
+
+### Q8：为什么同一首歌可能出现两次？
+
+去重基于 `RootId + RelativePath`。如果同一首文件分别通过不同层级的 Root 添加，例如先单文件添加、再更高层父目录递归添加，可能生成不同 Root 和不同 ID。
+
+### Q9：还原时出现 NU1900 或无法访问 NuGet 漏洞源怎么办？
+
+构建时使用：
+
+```powershell
+/p:NuGetAudit=false
+```
+
+项目 `.csproj` 已设置 `<NuGetAudit>false</NuGetAudit>`。
+
+### Q10：为什么窗口背景在 Windows 10 上可能与 Windows 11 不同？
+
+项目使用 `MicaBackdrop`。Windows 11 提供完整 Mica；Windows 10 由 Windows App SDK 降级。最低目标版本并不等于完整视觉能力相同。
+
+### Q11：如何把应用状态重置为空库？
+
+关闭应用后，删除实际数据目录中的：
+
+```text
+library.json
+playback-state.json
+```
+
+如果处于受限环境，数据目录可能在可执行文件旁的 `MPlayerData`，而不是 `%LocalAppData%\MPlayer`。
+
+不要删除或移动源音乐文件来达到“重置应用”的目的。
+
+### Q12：为什么在工具会话里有时数据写到了程序目录？
+
+`AppPaths` 会先探测 `%LocalAppData%\MPlayer` 是否可写。受限会话或只读安装目录下，它会回退到可执行文件旁 `MPlayerData`，再回退到临时目录。
+
+### Q13：为什么主题按钮切换顺序不是“浅色 → 深色”两项？
+
+当前明确设计为三态：
+
+```text
+跟随系统 → 浅色 → 深色 → 跟随系统
+```
+
+### Q14：为什么搜索不会改变上一首/下一首顺序？
+
+搜索只重建 `FilteredTracks`。上一首、下一首和随机算法都使用完整 `_tracks` 队列。
+
+### Q15：为什么拖动进度条时会频繁写状态？
+
+实际写入经过 350ms 节流，不是每个滑块值都立即落盘。
+
+---
+
+## 23. 后续路线建议
+
+按收益和风险排序：
+
+### 第一优先级：质量与结构
+
+- 把 `LibraryPage`、`NowPlayingPage`、`PlayerBar` 拆成独立 `UserControl`。
+- 增加 `PlayerViewModel` 自动化测试或纯逻辑 `QueueController`。
+- 为 `PlayerViewModel` 引入显式接口和可注入播放后端。
+- 为 `library.json` / `playback-state.json` 增加 schema version。
+- 增加首次启动、空库、长标题、损坏文件、缺失文件测试矩阵。
+
+### 第二优先级：元数据与封面
+
+- 解析标题、艺术家、专辑、曲目编号和时长。
+- 若需要更可靠的跨格式内嵌封面，再评估 TagLibSharp。
+- 决定是否读取目录封面或 Windows Shell 缩略图回退。
+- 大曲库场景改为仅加载可见项封面。
+
+### 第三优先级：桌面体验
+
+- 文件关联与命令行启动参数。
+- 单实例激活和已有窗口唤起。
+- 托盘与关闭到托盘。
+- 应用图标、安装包、签名和自动更新。
+- 更完整的系统媒体控制。
+
+### 第四优先级：播放器能力
+
+- 播放队列重排。
+- 最近播放、专辑、艺术家视图。
+- 歌词。
+- 播放速度。
+- 无间隙播放或其他高级音频能力。
+
+---
+
+## 24. 许可证与第三方声明
+
+### 24.1 许可证范围
+
+MPlayer 使用两层许可范围：
+
+```text
+MPlayer 源代码的原创部分                   → Apache-2.0
+Microsoft Windows App SDK / WinUI 等组件   → 各自原始许可证
+```
+
+根目录 `LICENSE` 是 Apache License 2.0 完整文本。仓库中的 C# 源码文件使用以下双行头：
+
+```text
+// Copyright 2026 MRG0721
+// SPDX-License-Identifier: Apache-2.0
+```
+
+XAML、项目和 manifest 文件使用 XML 注释包裹相同两行文本。版权方统一为 `MRG0721`。
+
+`NOTICE` 声明：
+
+- MPlayer 源代码的原创部分适用 Apache-2.0 许可。
+- 第三方组件不被重新许可为 Apache-2.0。
+- 第三方清单所在位置。
+- Microsoft 商标和不隶属/不背书声明。
+
+### 24.2 第三方声明目录
+
+```text
+THIRD-PARTY-NOTICES/
+├─ README.md
+├─ SHA256SUMS.txt
+├─ Microsoft.WindowsAppSDK-2.7.2-license.txt
+├─ Microsoft.WindowsAppSDK-2.7.2-NOTICE.txt
+├─ Microsoft.WindowsAppSDK.WinUI-2.7.2-NOTICE.txt
+├─ Microsoft.WindowsAppSDK.ML-2.7.2-license.txt
+├─ Microsoft.Windows.AI.MachineLearning-2.5.103-license.txt
+├─ Microsoft.Windows.AI.MachineLearning-2.5.103-ThirdPartyNotices.txt
+├─ Microsoft.Web.WebView2-1.0.3719.77-LICENSE.txt
+├─ Microsoft.Web.WebView2-1.0.3719.77-NOTICE.txt
+├─ Microsoft.Windows.SDK.BuildTools.MSIX-1.7.251221100-sdk_license.txt
+├─ Microsoft.Windows.SDK.BuildTools.MSIX-1.7.251221100-NOTICE.txt
+├─ System.Numerics.Tensors-9.0.0-LICENSE.txt
+└─ System.Numerics.Tensors-9.0.0-THIRD-PARTY-NOTICES.txt
+```
+
+这些文件从构建所用 NuGet 包缓存原样复制，不修改许可证正文。`SHA256SUMS.txt` 用于核对副本。
+
+同样的文件同时作为 `EmbeddedResource` 编译进 `MPlayer.dll`，由 `LicenseRegistry` 加载。应用内“关于 → 开放源代码许可”页硬编码展示项目许可和全部第三方许可证/声明，因此不依赖 `THIRD-PARTY-NOTICES/` 外部目录是否被用户保留。
+
+许可清单由 `LicenseRegistry.Documents` 数据驱动。新增一个内嵌文档的步骤：
+
+1. 将原始许可证或声明文件加入 `THIRD-PARTY-NOTICES/`。
+2. 更新 `SHA256SUMS.txt`。
+3. 在 `LicenseRegistry.Documents` 中增加 `LicenseDocument`。
+4. 确保 csproj 的 `EmbeddedResource` 包含该 `.txt` 文件。
+5. 重新构建并确认资源名出现在 `MPlayer.dll` 清单中。
+
+`Microsoft.Windows.SDK.BuildTools` 和 `Microsoft.Windows.SDK.NET.Ref` 包本身没有本地许可证文件，NuGet 元数据指向：
+
+```text
+https://aka.ms/WinSDKLicenseURL
+```
+
+该项已在 `THIRD-PARTY-NOTICES/README.md` 中说明。
+
+### 24.3 构建输出自动携带
+
+`MPlayer.App.csproj` 将以下内容复制到 Debug/Release 输出根目录：
+
+```text
+LICENSE
+NOTICE
+THIRD-PARTY-NOTICES/
+```
+
+因此分发整个输出目录时，会同时携带项目许可和第三方原始声明。
+
+与此同时，`MPlayer.App.csproj` 将以下文件嵌入程序集：
+
+```text
+LICENSE
+NOTICE
+THIRD-PARTY-NOTICES/*.txt（不含 SHA256SUMS.txt）
+```
+
+所以即使只分发 `MPlayer.exe` 与 `MPlayer.dll`，应用内许可页仍能显示完整文本。
+
+### 24.4 合规边界
+
+- Apache-2.0 兼容性不等同于可以忽略微软许可证。
+- 分发者仍需遵守 Microsoft Windows App SDK 第 3 条中关于可分发代码、最终用户条款、通知保留和赔偿等要求。
+- 发布目录中的微软二进制不应被修改或删除版权与通知。
+- 不能使用 Microsoft 商标暗示官方认可。
+- 不应再把当前 WinUI/Windows App SDK 组合声明为 `GPL-2.0-only`。
+- 如果未来移除 Windows App SDK 并迁移到兼容技术栈，应重新审计许可证并更新本目录。
+
+---
+
+## 附录 A：当前有效入口与文件
+
+核心修改入口：
+
+| 需求 | 首选文件 |
+|---|---|
+| 改布局/视觉 | `src/MPlayer.App/MainWindow.xaml` |
+| 改 UI 事件/窗口行为 | `src/MPlayer.App/MainWindow.xaml.cs` |
+| 改队列/播放规则 | `src/MPlayer.App/ViewModels/PlayerViewModel.cs` |
+| 改 MediaPlayer 封装 | `src/MPlayer.App/Services/PlaybackService.cs` |
+| 改文件扫描/去重 | `src/MPlayer.App/Services/LibraryService.cs` |
+| 改状态字段 | `AppPlaybackState.cs` + `StateService.cs` |
+| 改列表项 | `TrackItem.cs` |
+| 改数据目录策略 | `AppPaths.cs` |
+| 改构建选项 | `MPlayer.App.csproj` |
+
+## 附录 B：维护检查清单
+
+每次发布前建议确认：
+
+- [ ] Debug x64 构建通过。
+- [ ] Release x64 构建通过。
+- [ ] Release 输出目录没有测试用 `MPlayerData`。
+- [ ] 空音乐库首启正常。
+- [ ] 添加文件/文件夹/拖放正常。
+- [ ] WAV、FLAC、MP3/其他目标格式播放正常。
+- [ ] 自动切歌、上一首、下一首正常。
+- [ ] 搜索、清空、移除正常。
+- [ ] 重启恢复当前曲目、位置、音量、模式和主题。
+- [ ] 带封面文件能显示封面。
+- [ ] 无封面文件显示回退。
+- [ ] 不产生封面缓存文件。
+- [ ] 浅色、深色、跟随系统及标题栏正常。
+- [ ] 窄宽度和矮高度布局正常。
+- [ ] 控制按钮仍是官方 `SymbolIcon`。
+- [ ] 搜索框保持当前标准 `AutoSuggestBox`。
+
+---
+
+_本手册应与源码同步维护。任何改变用户可见行为、持久化格式、依赖或设计取舍的改动，都应同时更新对应章节。_

@@ -1,0 +1,35 @@
+* text=auto
+
+# Current C# / WinUI project
+*.sln text eol=crlf
+*.cs text eol=lf
+*.xaml text eol=lf
+*.csproj text eol=lf
+*.props text eol=lf
+*.targets text eol=lf
+*.manifest text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+*.json text eol=lf
+
+# Planned C++ migration
+*.slnx text eol=crlf
+*.vcxproj text eol=crlf
+*.vcxproj.filters text eol=crlf
+*.cpp text eol=crlf
+*.h text eol=crlf
+
+# Binary assets
+*.rc binary
+*.ico binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.wav binary
+*.mp3 binary
+*.flac binary
+
+# Keep third-party license text out of language statistics
+THIRD-PARTY-NOTICES/** linguist-vendored

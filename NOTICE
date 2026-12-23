@@ -1,0 +1,16 @@
+MPlayer
+Copyright 2026 MRG0721
+
+The original portions of MPlayer source code are licensed under the Apache License, Version 2.0.
+See the LICENSE file in the project root for the complete license text.
+
+This application uses and, in its self-contained Windows App SDK build,
+redistributes third-party software. Third-party components remain under their
+own licenses and are not relicensed under Apache-2.0.
+
+See THIRD-PARTY-NOTICES/README.md for the component inventory and the
+THIRD-PARTY-NOTICES directory for verbatim license and notice texts.
+
+Microsoft, Windows, WinUI, Windows App SDK, WebView2, DirectML, and Windows ML
+are trademarks or product names of Microsoft Corporation. MPlayer is not
+affiliated with, sponsored by, or endorsed by Microsoft Corporation.

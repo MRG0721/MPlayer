@@ -1,0 +1,30 @@
+# MPlayer
+
+一个使用纯 WinUI 3 / C# 实现的 Windows 11 本地音频播放器，目的是尽可能融入到 Fluent Design 2 里，就像系统组件一样自然。
+
+当前版本：`0.1.0-alpha.1`（早期开发阶段）。
+
+## 当前功能
+
+比较简陋，没什么高级功能，目前只有基础功能。
+（就是最基本的播放器功能，0.0.1-alpha.1 仅仅是 MVP 罢了，早期开发阶段嘛...）
+
+使用的是 MediaPlayer，故实际解码能力由本机 Windows 媒体组件决定。
+
+## 可支持运行的最低环境要求
+
+- **操作系统**：Windows 10 版本 2004（OS Build 19041）或更高版本
+- **处理器架构**：x64；当前版本不支持 x86 或 ARM64
+- **运行时**：Microsoft .NET 11 Runtime（x64）；安装 .NET Desktop Runtime 11 同样可用
+- **Windows App SDK Runtime**：无需单独安装，已随应用自包含分发
+- **图形外观**：Windows 11 提供完整的 Fluent / Mica 效果；Windows 10 使用系统降级外观
+
+## 许可证
+
+MPlayer 源代码的原创部分采用 [Apache License 2.0](LICENSE)，项目归属与第三方组件范围见 [NOTICE](NOTICE)。
+
+随应用分发的第三方组件继续适用各自的许可证，不因本项目采用 Apache-2.0 而重新许可。组件清单和原始许可证文本位于 [THIRD-PARTY-NOTICES/README.md](THIRD-PARTY-NOTICES/README.md) 与 `THIRD-PARTY-NOTICES/` 目录。
+
+Release 构建会将 `LICENSE`、`NOTICE` 和 `THIRD-PARTY-NOTICES/` 一并复制到可执行文件目录。Microsoft、Windows、WinUI 和 Windows App SDK 是 Microsoft Corporation 的商标或产品名称；本项目与 Microsoft 不存在隶属、赞助或官方背书关系。
+
+应用内的“关于 → 开放源代码许可”页也内嵌了完整许可与声明文本，可离线逐项查看，不依赖发布目录中的外部文件或网络连接。
