@@ -1760,7 +1760,7 @@ artifacts/
 2. 执行 .NET 与 Windows App SDK 双重自包含发布。
 3. 删除所有 `.pdb` 和可能出现的 `MPlayerData/`。
 4. 复制 `README.md` 到发布目录，并保留 `LICENSE`、`NOTICE`、`THIRD-PARTY-NOTICES/`。
-5. 校验 `MPlayer.exe`、核心运行时文件和 `includedFrameworks`。
+5. 校验 `MPlayer.exe`、核心运行时文件、`includedFrameworks` 及对应版本的 .NET Runtime 许可证/第三方声明。
 6. 以单一顶层目录压缩 ZIP，并生成 SHA-256 校验文件。
 
 `artifacts/` 已被 `.gitignore` 忽略，不提交到仓库。水印仍由 `Version` 自动决定：当前 `0.1.0-alpha.1` 的便携 Release 包包含水印，正式版不包含。
@@ -2026,7 +2026,7 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - 发布目录共 544 个文件、约 240.71 MB；压缩后 ZIP 约 96.02 MB。
 - ZIP 内含单一顶层目录 `MPlayer-0.1.0-alpha.1-win-x64/`，无 PDB、无 `MPlayerData`。
 - 已确认包含 `coreclr.dll`、`hostfxr.dll`、`hostpolicy.dll` 与 `.NET 11.0.1` 的 `includedFrameworks`。
-- 已确认包含 `README.md`、`LICENSE`、`NOTICE` 及 16 份原始许可/声明文本；程序集包含 16 个嵌入许可资源。
+- 已确认包含 `README.md`、`LICENSE`、`NOTICE`，以及 14 份原始第三方许可/声明文本、第三方说明目录的 README 和校验清单；程序集包含 16 个嵌入许可资源。
 - 当前 alpha 发布包包含水印符号；稳定版本会按版本规则自动排除。
 - 将 ZIP 解压到临时目录后，`MPlayer.exe` 可启动并保持响应。
 - 同目录生成 `.sha256` 校验文件。
@@ -2444,6 +2444,7 @@ XAML、项目和 manifest 文件使用 XML 注释包裹相同两行文本。版�
 
 - MPlayer 源代码的原创部分适用 Apache-2.0 许可。
 - 第三方组件不被重新许可为 Apache-2.0。
+- 自包含便携版额外分发 .NET Runtime，其 MIT 许可证与第三方声明保存在 `THIRD-PARTY-NOTICES/`。
 - 第三方清单所在位置。
 - Microsoft 商标和不隶属/不背书声明。
 

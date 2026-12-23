@@ -8,6 +8,9 @@ This application uses and, in its self-contained Windows App SDK build,
 redistributes third-party software. Third-party components remain under their
 own licenses and are not relicensed under Apache-2.0.
 
+Self-contained portable builds additionally redistribute the Microsoft .NET
+Runtime under its own MIT license.
+
 See THIRD-PARTY-NOTICES/README.md for the component inventory and the
 THIRD-PARTY-NOTICES directory for verbatim license and notice texts.
 

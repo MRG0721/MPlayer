@@ -118,6 +118,20 @@ if ($null -eq $runtimeConfig.runtimeOptions.includedFrameworks -or $includedFram
     throw 'Published output is not self-contained.'
 }
 
+$runtimeVersion = [string]$includedFrameworks[0].version
+$runtimeNoticeDirectory = Join-Path $publishDir 'THIRD-PARTY-NOTICES'
+$runtimeNoticeFiles = @(
+    "Microsoft.NETCore.App.Runtime.win-x64-$runtimeVersion-LICENSE.txt"
+    "Microsoft.NETCore.App.Runtime.win-x64-$runtimeVersion-THIRD-PARTY-NOTICES.txt"
+)
+foreach ($noticeFile in $runtimeNoticeFiles)
+{
+    if (!(Test-Path -LiteralPath (Join-Path $runtimeNoticeDirectory $noticeFile)))
+    {
+        throw "Published package is missing .NET Runtime notice: $noticeFile"
+    }
+}
+
 if (Test-Path -LiteralPath $zipPath)
 {
     Remove-Item -LiteralPath $zipPath -Force
