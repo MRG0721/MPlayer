@@ -95,11 +95,19 @@ $requiredPaths = @(
     'coreclr.dll'
     'hostfxr.dll'
     'hostpolicy.dll'
+    'App.xbf'
+    'MainWindow.xbf'
+    'MPlayer.pri'
     'LICENSE'
     'NOTICE'
     'README.md'
     'THIRD-PARTY-NOTICES'
 )
+
+if ($version.Contains('-'))
+{
+    $requiredPaths += 'Controls\WatermarkOverlay.xbf'
+}
 
 foreach ($relativePath in $requiredPaths)
 {
