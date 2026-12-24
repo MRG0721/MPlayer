@@ -74,4 +74,21 @@
     </None>
   </ItemGroup>
 
+  <!-- Standard publish omits unpackaged WinUI XBF/PRI files; copy current build outputs explicitly. -->
+  <Target Name="CopyWinUIResourcesToPublish"
+          AfterTargets="Publish"
+          Condition="'$(WindowsPackageType)' == 'None'">
+    <ItemGroup>
+      <_WinUIProjectPublishRootFiles Include="$(TargetDir)App.xbf;$(TargetDir)MainWindow.xbf;$(TargetDir)$(AssemblyName).pri" />
+      <_WinUIProjectPublishWatermarkFiles Include="$(TargetDir)Controls\WatermarkOverlay.xbf"
+                                          Condition="'$(EnableWatermark)' == 'true' And Exists('$(TargetDir)Controls\WatermarkOverlay.xbf')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_WinUIProjectPublishRootFiles)"
+          DestinationFolder="$(PublishDir)"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_WinUIProjectPublishWatermarkFiles)"
+          DestinationFolder="$(PublishDir)Controls"
+          SkipUnchangedFiles="true" />
+  </Target>
+
 </Project>
