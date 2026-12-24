@@ -1757,10 +1757,10 @@ artifacts/
 脚本会：
 
 1. 读取 `MPlayer.App.csproj` 中的 `Version` 并用于目录和 ZIP 命名。
-2. 执行 .NET 与 Windows App SDK 双重自包含发布。
+2. 执行 .NET 与 Windows App SDK 双重自包含发布，并通过 csproj 的 `CopyWinUIResourcesToPublish` 目标补齐发布流程遗漏的项目 XBF/PRI 资源。
 3. 删除所有 `.pdb` 和可能出现的 `MPlayerData/`。
 4. 复制 `README.md` 到发布目录，并保留 `LICENSE`、`NOTICE`、`THIRD-PARTY-NOTICES/`。
-5. 校验 `MPlayer.exe`、核心运行时文件、`includedFrameworks` 及对应版本的 .NET Runtime 许可证/第三方声明。
+5. 校验 `MPlayer.exe`、核心运行时文件、`App.xbf`、`MainWindow.xbf`、`MPlayer.pri`（预发布版还包含 `Controls\WatermarkOverlay.xbf`）、`includedFrameworks` 及对应版本的 .NET Runtime 许可证/第三方声明。
 6. 以单一顶层目录压缩 ZIP，并生成 SHA-256 校验文件。
 
 `artifacts/` 已被 `.gitignore` 忽略，不提交到仓库。水印仍由 `Version` 自动决定：当前 `0.1.0-alpha.1` 的便携 Release 包包含水印，正式版不包含。
@@ -2023,12 +2023,13 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 ### 18.11 自包含便携包
 
 - 使用 `scripts/Package-Portable.ps1` 为 `0.1.0-alpha.1` 生成自包含 win-x64 便携包。
-- 发布目录共 544 个文件、约 240.71 MB；压缩后 ZIP 约 96.02 MB。
+- 发布目录共 548 个文件、约 242.99 MB；压缩后 ZIP 约 96.60 MB。
 - ZIP 内含单一顶层目录 `MPlayer-0.1.0-alpha.1-win-x64/`，无 PDB、无 `MPlayerData`。
 - 已确认包含 `coreclr.dll`、`hostfxr.dll`、`hostpolicy.dll` 与 `.NET 11.0.1` 的 `includedFrameworks`。
+- 已确认包含 `App.xbf`、`MainWindow.xbf`、`Controls/WatermarkOverlay.xbf` 和 `MPlayer.pri`；缺少这些 WinUI 资源会导致启动时在 `Microsoft.UI.Xaml.dll` 崩溃。
 - 已确认包含 `README.md`、`LICENSE`、`NOTICE`，以及 14 份原始第三方许可/声明文本、第三方说明目录的 README 和校验清单；程序集包含 16 个嵌入许可资源。
 - 当前 alpha 发布包包含水印符号；稳定版本会按版本规则自动排除。
-- 将 ZIP 解压到临时目录后，`MPlayer.exe` 可启动并保持响应。
+- 将 ZIP 解压到临时目录后，`MPlayer.exe` 成功创建 `MPlayer` 主窗口、保持响应，应用事件日志无新增崩溃。
 - 同目录生成 `.sha256` 校验文件。
 
 ---
@@ -2082,6 +2083,7 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - 无自动化单元测试或集成测试工程。
 - 初始焦点曾出现落在 NavigationView 折叠按钮并显示焦点框的问题；当前保留 `InitialFocusSink` 及延迟聚焦逻辑，但该方案依赖 WinUI 内部焦点时序，换控件版本后应重新验证。
 - `LibraryChanged` 和 `StateChanged` 可能在同一操作中触发多次 UI 更新；当前曲库规模下可接受。
+- 当前 .NET 11 + Windows App SDK 2.7.2 的 unpackaged `Publish` 会遗漏项目生成的 `*.xbf` 与 `MPlayer.pri`；必须保留 `CopyWinUIResourcesToPublish` 目标，并在发布后重新验证文件与启动。
 
 ### 19.6 发布边界
 
