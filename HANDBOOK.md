@@ -2,9 +2,8 @@
 
 > 文档基准日期：2026-12-25
 > 适用版本：`0.1.0-alpha.2`（早期开发阶段）
-> 项目根目录：`C:\Users\mrg0721\Desktop\MPlayer`
 
-本文档是 MPlayer 的全量工程手册，记录当前代码的真实行为、架构、数据格式、构建方式、设计决策、验证记录、已知限制和维护方法。`README.md` 是快速入口，本手册是项目的事实基线，本文档由 AI 辅助编写，如有纰漏，可联系作者手动修改。
+本文档是 MPlayer 的全量工程手册，记录当前代码的真实行为、架构、数据格式、构建方式、设计决策、验证记录、已知限制和维护方法。`README.md` 是快速入口，本手册是项目的事实基线。
 
 ---
 
@@ -304,8 +303,6 @@ MPlayer/
          └─ PlayerViewModel.cs
 ```
 
-`exclusions/` 是被 `.gitignore` 排除的本机工作区目录，不纳入 Git 跟踪。
-
 当前源码规模（不含生成目录）：
 
 | 文件 | 行数 | 职责 |
@@ -330,7 +327,7 @@ MPlayer/
 | `LibraryModels.cs` | 38 | 音乐库持久化模型 |
 | `App.xaml(.cs)` | 38 | WinUI 应用入口和控件资源 |
 
-生成目录 `bin/`、`obj/`、`.vs/`、`.dotnet-cli/`、便携数据 `MPlayerData/` 和本地文档目录 `exclusions/` 已在 `.gitignore` 中忽略。
+生成目录 `bin/`、`obj/`、`.vs/`、`.dotnet-cli/` 和便携数据 `MPlayerData/` 已在 `.gitignore` 中忽略。
 
 ---
 
@@ -1847,7 +1844,7 @@ artifacts/
 3. 删除所有 `.pdb` 和可能出现的 `MPlayerData/`。
 4. 复制 `README.md` 到发布目录，并保留 `LICENSE`、`NOTICE`、`THIRD-PARTY-NOTICES/`。
 5. 校验 `MPlayer.exe`、核心运行时文件、`App.xbf`、`MainWindow.xbf`、`MPlayer.pri`（预发布版还包含 `Controls\WatermarkOverlay.xbf`）、`includedFrameworks` 及对应版本的 .NET Runtime 许可证/第三方声明。
-6. 以单一顶层目录压缩 ZIP，并生成 SHA-256 校验文件。
+6. 以单一顶层目录压缩 ZIP，并生成 LF 换行的 SHA-256 校验文件。
 
 `artifacts/` 已被 `.gitignore` 忽略，不提交到仓库。水印仍由 `Version` 自动决定：当前 `0.1.0-alpha.2` 的便携 Release 包包含水印，正式版不包含。
 
@@ -2485,6 +2482,7 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - 手动主题色通过更新活跃主题强调色画刷实时作用于全界面，并持久化 `themeMode`、`transparencyEnabled`、`accentColorHex`。
 - `StatusInfoBar` Informational 背景改为不透明主题底色，修复右下角弹窗透出页面内容的问题。
 - 版本确立为 `0.1.0-alpha.2`，关于页与文档同步；完成 Debug/Release x64 构建、自包含便携包 SHA-256 校验及解压启动验证。
+- 仓库文本统一为 UTF-8（无 BOM）+ LF，`.gitattributes` 强制 `eol=lf`，`MPlayer.sln` 移除 BOM，打包脚本生成的 `.sha256` 固定使用 LF，并重算 14 份第三方许可校验值。
 
 ---
 
