@@ -12,7 +12,7 @@ Self-contained portable builds additionally redistribute the Microsoft .NET
 Runtime under its own MIT license.
 
 See THIRD-PARTY-NOTICES/README.md for the component inventory and the
-THIRD-PARTY-NOTICES directory for verbatim license and notice texts.
+THIRD-PARTY-NOTICES directory for preserved license and notice texts.
 
 Microsoft, Windows, WinUI, Windows App SDK, WebView2, DirectML, and Windows ML
 are trademarks or product names of Microsoft Corporation. MPlayer is not

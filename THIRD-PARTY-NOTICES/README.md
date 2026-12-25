@@ -67,9 +67,14 @@ does not replace the distributor's independent obligation to review and comply
 with the Microsoft license terms, including any end-user terms required for a
 particular distribution channel.
 
-## Files copied verbatim
+## License text normalization
 
-The component license and notice files in this directory are copied without
-modification from the corresponding NuGet package cache used to build version
-`2.7.2` of the project and self-contained .NET Runtime `11.0.1` output.
-`SHA256SUMS.txt` can be used to verify those copies against the package files.
+The component license and notice files in this directory preserve the license
+and notice wording from the corresponding NuGet package cache used to build
+version `2.7.2` of the project and self-contained .NET Runtime `11.0.1`
+output. Line endings are normalized to UTF-8 LF so the repository and
+contributor workflow behave consistently across platforms; only line endings
+may differ from the original vendor copies.
+
+`SHA256SUMS.txt` records the exact SHA-256 hashes of the LF-normalized copies
+shipped in this repository and in the portable release package.

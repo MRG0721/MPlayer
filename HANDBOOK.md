@@ -1855,6 +1855,8 @@ artifacts/
 
 ## 17. 开发与调试指南
 
+仓库内所有文本源文件、项目文件、文档、脚本和第三方许可/声明文本统一使用 UTF-8（无 BOM）与 LF 换行；`.gitattributes` 对当前和计划中的文本类型强制 `eol=lf`，二进制资源保持原始编码。
+
 ### 17.1 修改 UI
 
 主要改动位置：
@@ -2123,14 +2125,15 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 ### 18.11 自包含便携包
 
 - 使用 `scripts/Package-Portable.ps1` 为 `0.1.0-alpha.2` 生成自包含 win-x64 便携包。
-- 发布目录共 548 个文件、约 243.02 MB；压缩后 ZIP 约 93.81 MB。
+- 发布目录共 548 个文件、约 242.99 MB；压缩后 ZIP 约 93.80 MB。
 - ZIP 内含单一顶层目录 `MPlayer-0.1.0-alpha.2-win-x64/`，无 PDB、无 `MPlayerData`。
 - 已确认包含 `coreclr.dll`、`hostfxr.dll`、`hostpolicy.dll` 与 `.NET 11.0.1` 的 `includedFrameworks`。
 - 已确认包含 `App.xbf`、`MainWindow.xbf`、`Controls/WatermarkOverlay.xbf` 和 `MPlayer.pri`；缺少这些 WinUI 资源会导致启动时在 `Microsoft.UI.Xaml.dll` 崩溃。
-- 已确认包含 `README.md`、`LICENSE`、`NOTICE`，以及 14 份原始第三方许可/声明文本、第三方说明目录的 README 和校验清单；程序集包含 16 个嵌入许可资源。
+- 已确认包含 `README.md`、`LICENSE`、`NOTICE`，以及 14 份 LF 规范化的第三方许可/声明文本、第三方说明目录的 README 和校验清单；程序集包含 16 个嵌入许可资源。
+- 仓库 44 个已跟踪文本文件与包内 19 个自编许可/说明文本均为 UTF-8（无 BOM）+ LF；ZIP 内 `THIRD-PARTY-NOTICES` 的 14 份文件与包内 `SHA256SUMS.txt` 全部匹配。
 - 当前 alpha 发布包包含水印符号；稳定版本会按版本规则自动排除。
 - 将 ZIP 解压到临时目录后，`MPlayer.exe` 从解压目录成功创建真实 `MPlayer` 窗口、保持响应，关于页显示 `版本 0.1.0-alpha.2 · 早期开发阶段`。
-- 同目录生成 `.sha256` 校验文件；本次 ZIP 的 SHA-256 为 `b29464e14af4aec55003041a05ace36f1e0d9341c59a93cc47bcec2789fcc977`，与生成文件一致。
+- ZIP 旁生成 LF 换行的 `.sha256` 校验文件；本次 ZIP 的 SHA-256 为 `771532600345005cb58ae83747f99bb05a29b88dbfa94ef28bd37eb67d94429e`，与生成文件一致。
 
 ### 18.12 GUI 转场动画
 
@@ -2680,7 +2683,7 @@ THIRD-PARTY-NOTICES/
 └─ System.Numerics.Tensors-9.0.0-THIRD-PARTY-NOTICES.txt
 ```
 
-这些文件从构建所用 NuGet 包缓存和自包含运行时包原样复制，不修改许可证正文。当前目录包含 14 份原始许可/声明文本，`SHA256SUMS.txt` 用于核对副本。
+这些文件保留构建所用 NuGet 包缓存和自包含运行时包中的许可证与声明正文，并统一规范为 UTF-8 LF 换行，以保持跨平台贡献流程一致；与供应商原始副本相比仅可能换行符不同。当前目录包含 14 份许可/声明文本，`SHA256SUMS.txt` 记录仓库及发布包内 LF 副本的精确 SHA-256。
 
 同样的文件同时作为 `EmbeddedResource` 编译进 `MPlayer.dll`，由 `LicenseRegistry` 加载。应用内“关于 → 开放源代码许可”页硬编码展示项目许可和全部第三方许可证/声明，因此不依赖 `THIRD-PARTY-NOTICES/` 外部目录是否被用户保留。
 

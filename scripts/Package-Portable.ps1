@@ -170,7 +170,7 @@ finally
 $checksumLine = "$hash *$([IO.Path]::GetFileName($zipPath))"
 [IO.File]::WriteAllText(
     $checksumPath,
-    $checksumLine + [Environment]::NewLine,
+    $checksumLine + "`n",
     [Text.Encoding]::ASCII)
 
 $publishedFiles = Get-ChildItem -LiteralPath $publishDir -Recurse -File
