@@ -184,8 +184,10 @@ AlbumTitle: 文件扩展名，例如 FLAC
 - 在完整应用界面之上叠加一层 `testing` 水印，不拦截鼠标或键盘操作。
 - 文本按向上倾斜 45° 排列成行，奇数行水平错开半格，并随窗口尺寸重新计算覆盖范围。
 - 使用主题第三级文本画刷与 `0.18` 不透明度，适配浅色和深色主题。
-- 水印样式、排布与尺寸逻辑全部封装在独立 `Controls/WatermarkOverlay` 组件中，`MainWindow` 只负责挂载。
-- 水印根据应用版本自动决定：`Version` 带预发布后缀（如 `-alpha.n`、`-beta.n`、`-rc.n`）时编译，稳定版本不编译；该行为与 Debug/Release 配置无关，并可用 `/p:EnableWatermark=true|false` 显式覆盖。
+- 水印是测试专用标记，必须与程序本体严格隔离，不得污染程序业务代码。
+- 水印样式、排布、尺寸、挂载辅助全部封装在独立 `Controls/WatermarkOverlay` 组件中；`MainWindow.xaml` 不引用水印，`MainWindow.xaml.cs` 仅保留受 `#if WATERMARK_ENABLED` 保护的最小挂载调用。
+- 水印根据应用版本自动决定：`Version` 带预发布后缀（如 `-alpha.n`、`-beta.n`、`-rc.n`）时编译，正式稳定版本不编译；该行为与 Debug/Release 配置无关。
+- `/p:EnableWatermark=true|false` 仅用于本地诊断，不得用于给正式稳定版强制附带水印。
 
 ---
 
@@ -248,7 +250,7 @@ AlbumTitle: 文件扩展名，例如 FLAC
 - `NuGetAudit=false` 是为了在受限网络环境中避免还原时持续访问 NuGet 漏洞源。
 - `<InformationalVersion>` 直接引用 `$(Version)`，因此关于页显示版本与预发布水印判断保持一致；`AssemblyVersion`/`FileVersion` 仍按发布策略单独维护。
 - `EnableWatermark` 未由外部指定时，根据 `Version` 是否包含 `-` 自动计算：`0.1.0-alpha.1`、`0.3.0-beta.3`、`1.2.0-rc.2` 启用，`0.1.0`、`0.2.0` 等稳定版本禁用。
-- 可在命令行用 `/p:EnableWatermark=true` 强制启用，或用 `/p:EnableWatermark=false` 强制禁用。
+- 可在命令行用 `/p:EnableWatermark=true` 强制启用，或用 `/p:EnableWatermark=false` 强制禁用；这类覆盖仅限本地诊断，正式稳定版不得强制启用。
 - 仅 `EnableWatermark=true` 时定义 `WATERMARK_ENABLED`，并保留 `Controls/WatermarkOverlay.xaml(.cs)` 的 `Page`/`Compile` 项；禁用时会移除这两个构建项。
 - 项目没有显式 `Microsoft.Web.WebView2` 包引用；输出目录中的 `WebView2Loader.dll` 是 Windows App SDK/WinUI 依赖链的传递产物，应用当前不使用 WebView。
 - `app.manifest` 启用 `PerMonitorV2` DPI 感知和长路径感知。
@@ -759,6 +761,7 @@ PaneFooter：
 - 画布边长取窗口对角线加 120 的冗余量，并按窗口尺寸裁剪；画布尺寸变化不足 24 时不重建。
 - `IsHitTestVisible=False`，输入事件透传到下方界面；`AutomationProperties.AccessibilityView=Raw`，避免重复水印进入常规无障碍树。
 - 样式、常量和生成逻辑只存在于 `src/MPlayer.App/Controls/WatermarkOverlay.xaml(.cs)`；`MainWindow` 只保留受 `#if WATERMARK_ENABLED` 保护的挂载调用。
+- 正式稳定版禁止使用 `EnableWatermark` 覆盖来保留水印；该参数只用于本地诊断。
 
 ---
 
@@ -1654,7 +1657,7 @@ record UserNotification(string Message, bool IsError = false)
 
 - 文件：`src/MPlayer.App/Controls/WatermarkOverlay.xaml(.cs)`。
 - 类型：`public sealed partial class WatermarkOverlay : UserControl`。
-- 编译条件：仅 `EnableWatermark=true` 时包含该类型和 XAML 页面；默认由 `Version` 的 `-alpha`/`-beta`/`-rc` 预发布后缀触发，可由命令行覆盖。
+- 编译条件：仅 `EnableWatermark=true` 时包含该类型和 XAML 页面；默认由 `Version` 的 `-alpha`/`-beta`/`-rc` 预发布后缀触发，命令行覆盖仅限本地诊断。
 - 职责：渲染全窗口 `testing` 水印，自行处理画布尺寸、裁剪、重复排布和窗口缩放响应。
 - 挂载接口：`AttachTo(Grid root)` 创建控件，设置 `Row=0`、`RowSpan=RowDefinitions.Count`，并追加到目标 Grid 的最后。
 - 主要常量：水平间距 180、垂直间距 96、画布冗余 120、重建阈值 24。
@@ -2292,6 +2295,15 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - 水印由 `Version` 的预发布后缀通过 `EnableWatermark` / `WATERMARK_ENABLED` 自动控制，并支持命令行覆盖；正式版本不编译也不包含水印控件。
 - 关于页在“开放源代码许可”下新增“在 Github 上查看”入口。
 - 点击入口后通过 `Launcher.LaunchUriAsync` 用默认浏览器打开项目 GitHub 仓库，URL 不显示在界面中。
+
+### 阶段八：自包含便携分发与发布修复
+
+实现：
+
+- 添加 `scripts/Package-Portable.ps1`，生成自包含 win-x64 便携 ZIP、发布目录和 SHA-256 校验文件。
+- 为自包含发布补充 .NET Runtime 11.0.1 MIT 许可证与第三方声明，许可页扩展为 17 项，第三方原始文本扩展为 14 份。
+- 修复 unpackaged `Publish` 遗漏 `App.xbf`、`MainWindow.xbf`、`Controls\WatermarkOverlay.xbf` 和 `MPlayer.pri` 的问题；通过 `CopyWinUIResourcesToPublish` 统一补齐并在打包脚本中校验。
+- 验证 ZIP 解压后能实际创建 `MPlayer` 主窗口、保持响应，且应用事件日志无新增崩溃。
 
 ---
 
