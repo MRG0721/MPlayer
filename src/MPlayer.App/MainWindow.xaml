@@ -49,6 +49,19 @@
                 <Setter Property="Height" Value="28" />
             </Style>
 
+            <Style x:Key="ColorSwatchButtonStyle" TargetType="Button">
+                <Setter Property="Width" Value="56" />
+                <Setter Property="Height" Value="56" />
+                <Setter Property="Margin" Value="0,0,4,4" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="HorizontalContentAlignment" Value="Center" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="CornerRadius" Value="28" />
+            </Style>
+
             <Style x:Key="PaneActionButtonStyle" TargetType="Button">
                 <Setter Property="MinHeight" Value="38" />
                 <Setter Property="Padding" Value="11,0" />
@@ -168,37 +181,25 @@
             <NavigationView.PaneFooter>
                 <StackPanel>
                     <Button
-                        x:Name="ThemeButton"
-                        Margin="0,4,0,0"
-                        Click="ThemeButton_Click"
+                        x:Name="SettingsButton"
+                        Margin="0,4,0,4"
+                        Click="SettingsButton_Click"
                         Style="{StaticResource PaneActionButtonStyle}"
-                        ToolTipService.ToolTip="切换浅色、深色或跟随系统">
+                        ToolTipService.ToolTip="设置">
                         <StackPanel Orientation="Horizontal" Spacing="12">
-                            <FontIcon FontSize="16" Glyph="&#xE706;" />
-                            <TextBlock
-                                x:Name="ThemeButtonText"
-                                VerticalAlignment="Center"
-                                Text="外观：跟随系统" />
-                        </StackPanel>
-                    </Button>
-                    <Button
-                        x:Name="AboutButton"
-                        Margin="0,2,0,4"
-                        Click="AboutButton_Click"
-                        Style="{StaticResource PaneActionButtonStyle}"
-                        ToolTipService.ToolTip="关于 MPlayer">
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <FontIcon FontSize="16" Glyph="&#xE946;" />
+                            <FontIcon FontSize="16" Glyph="&#xE713;" />
                             <TextBlock
                                 VerticalAlignment="Center"
-                                Text="关于" />
+                                Text="设置" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
             </NavigationView.PaneFooter>
 
             <NavigationView.Content>
-                <Grid>
+                <Grid
+                    x:Name="PageHost"
+                    SizeChanged="PageHost_SizeChanged">
                     <Grid
                         x:Name="LibraryPage"
                         Padding="28,18,28,18"
@@ -697,15 +698,367 @@
                     </Grid>
 
                     <Grid
-                        x:Name="AboutPage"
-                        Padding="32"
+                        x:Name="SettingsPage"
+                        Padding="28,18,28,18"
+                        RowSpacing="16"
                         Visibility="Collapsed">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <StackPanel Grid.Row="0">
+                            <TextBlock
+                                Style="{StaticResource TitleTextBlockStyle}"
+                                Text="设置" />
+                            <TextBlock
+                                Margin="0,2,0,0"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Style="{StaticResource BodyTextBlockStyle}"
+                                Text="管理 MPlayer 的外观和关于信息" />
+                        </StackPanel>
+
                         <ScrollViewer
+                            Grid.Row="1"
+                            HorizontalScrollBarVisibility="Disabled"
+                            VerticalScrollBarVisibility="Auto">
+                            <StackPanel
+                                MaxWidth="720"
+                                HorizontalAlignment="Stretch"
+                                Spacing="12">
+                                <Button
+                                    x:Name="SettingsAppearanceButton"
+                                    Padding="16,12"
+                                    HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Stretch"
+                                    Click="SettingsAppearanceButton_Click"
+                                    CornerRadius="8">
+                                    <Grid ColumnSpacing="14">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <FontIcon
+                                            Grid.Column="0"
+                                            VerticalAlignment="Center"
+                                            FontSize="18"
+                                            Glyph="&#xE790;" />
+                                        <StackPanel
+                                            Grid.Column="1"
+                                            VerticalAlignment="Center"
+                                            Spacing="2">
+                                            <TextBlock
+                                                Style="{StaticResource BodyStrongTextBlockStyle}"
+                                                Text="外观" />
+                                            <TextBlock
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Style="{StaticResource CaptionTextBlockStyle}"
+                                                Text="更改应用模式、透明效果和主题色" />
+                                        </StackPanel>
+                                        <FontIcon
+                                            Grid.Column="2"
+                                            VerticalAlignment="Center"
+                                            FontSize="12"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Glyph="&#xE76C;" />
+                                    </Grid>
+                                </Button>
+
+                                <Button
+                                    x:Name="SettingsAboutButton"
+                                    Padding="16,12"
+                                    HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Stretch"
+                                    Click="SettingsAboutButton_Click"
+                                    CornerRadius="8">
+                                    <Grid ColumnSpacing="14">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <FontIcon
+                                            Grid.Column="0"
+                                            VerticalAlignment="Center"
+                                            FontSize="16"
+                                            Glyph="&#xE946;" />
+                                        <StackPanel
+                                            Grid.Column="1"
+                                            VerticalAlignment="Center"
+                                            Spacing="2">
+                                            <TextBlock
+                                                Style="{StaticResource BodyStrongTextBlockStyle}"
+                                                Text="关于" />
+                                            <TextBlock
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Style="{StaticResource CaptionTextBlockStyle}"
+                                                Text="查看版本、许可信息和项目链接" />
+                                        </StackPanel>
+                                        <FontIcon
+                                            Grid.Column="2"
+                                            VerticalAlignment="Center"
+                                            FontSize="12"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Glyph="&#xE76C;" />
+                                    </Grid>
+                                </Button>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+
+                    <Grid
+                        x:Name="AppearancePage"
+                        Padding="28,18,28,18"
+                        RowSpacing="14"
+                        Visibility="Collapsed">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Button
+                                x:Name="AppearanceBackButton"
+                                Grid.Column="0"
+                                Margin="0,0,10,0"
+                                VerticalAlignment="Center"
+                                AutomationProperties.Name="返回设置"
+                                Click="AppearanceBackButton_Click"
+                                Style="{StaticResource IconButtonStyle}"
+                                ToolTipService.ToolTip="返回设置">
+                                <SymbolIcon Symbol="Back" />
+                            </Button>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock
+                                    Style="{StaticResource TitleTextBlockStyle}"
+                                    Text="外观" />
+                            </StackPanel>
+                        </Grid>
+
+                        <ScrollViewer
+                            Grid.Row="1"
+                            HorizontalScrollBarVisibility="Disabled"
+                            VerticalScrollBarVisibility="Auto">
+                            <StackPanel
+                                MaxWidth="720"
+                                HorizontalAlignment="Stretch"
+                                Spacing="12">
+                                <Border
+                                    Padding="18,14"
+                                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="8">
+                                    <Grid ColumnSpacing="18">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel
+                                            Grid.Column="0"
+                                            VerticalAlignment="Center"
+                                            Spacing="3">
+                                            <TextBlock
+                                                Style="{StaticResource BodyStrongTextBlockStyle}"
+                                                Text="选择模式" />
+                                            <TextBlock
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Style="{StaticResource CaptionTextBlockStyle}"
+                                                Text="更改 MPlayer 应用中显示的颜色"
+                                                TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <ComboBox
+                                            x:Name="ThemeModeComboBox"
+                                            Grid.Column="1"
+                                            Width="180"
+                                            VerticalAlignment="Center"
+                                            SelectionChanged="ThemeModeComboBox_SelectionChanged">
+                                            <ComboBoxItem Content="跟随系统" />
+                                            <ComboBoxItem Content="深色" />
+                                            <ComboBoxItem Content="浅色" />
+                                        </ComboBox>
+                                    </Grid>
+                                </Border>
+
+                                <Border
+                                    Padding="18,14"
+                                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="8">
+                                    <Grid ColumnSpacing="18">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel
+                                            Grid.Column="0"
+                                            VerticalAlignment="Center"
+                                            Spacing="3">
+                                            <TextBlock
+                                                Style="{StaticResource BodyStrongTextBlockStyle}"
+                                                Text="透明效果" />
+                                            <TextBlock
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Style="{StaticResource CaptionTextBlockStyle}"
+                                                Text="取决于 Windows 是否启用了「透明效果」"
+                                                TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <ToggleSwitch
+                                            x:Name="TransparencyToggleSwitch"
+                                            Grid.Column="1"
+                                            MinWidth="0"
+                                            VerticalAlignment="Center"
+                                            OffContent="关"
+                                            OnContent="开"
+                                            Toggled="TransparencyToggleSwitch_Toggled" />
+                                    </Grid>
+                                </Border>
+
+                                <Border
+                                    Padding="18,14"
+                                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="8">
+                                    <StackPanel Spacing="12">
+                                        <Grid ColumnSpacing="12">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel
+                                                Grid.Column="0"
+                                                Spacing="3">
+                                                <TextBlock
+                                                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                                                    Text="主题色" />
+                                                <TextBlock
+                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                                    Text="提供 Windows 预设主题色，手动接管 MPlayer 的强调色"
+                                                    TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <ToggleButton
+                                                x:Name="SystemAccentButton"
+                                                Grid.Column="1"
+                                                MinWidth="0"
+                                                VerticalAlignment="Center"
+                                                Click="SystemAccentButton_Click"
+                                                Padding="10,6">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <Ellipse
+                                                        x:Name="SystemAccentSwatch"
+                                                        Width="18"
+                                                        Height="18"
+                                                        Stroke="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                                        StrokeThickness="1" />
+                                                    <TextBlock
+                                                        VerticalAlignment="Center"
+                                                        Text="跟随系统" />
+                                                </StackPanel>
+                                            </ToggleButton>
+                                        </Grid>
+
+                                        <ItemsControl
+                                            x:Name="AccentColorItemsControl"
+                                            Width="540"
+                                            HorizontalAlignment="Left">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <ItemsWrapGrid Orientation="Horizontal" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="models:AccentColorOption">
+                                                    <Button
+                                                        AutomationProperties.Name="{x:Bind Name}"
+                                                        Click="AccentColorButton_Click"
+                                                        Style="{StaticResource ColorSwatchButtonStyle}"
+                                                        Tag="{x:Bind Id}"
+                                                        ToolTipService.ToolTip="{x:Bind Name}">
+                                                        <Grid Width="48" Height="48">
+                                                            <Ellipse
+                                                                Width="36"
+                                                                Height="36"
+                                                                Fill="{x:Bind SwatchBrush}"
+                                                                Stroke="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                                                StrokeThickness="1" />
+                                                            <Ellipse
+                                                                Width="44"
+                                                                Height="44"
+                                                                Stroke="{ThemeResource TextFillColorPrimaryBrush}"
+                                                                StrokeThickness="2"
+                                                                Visibility="{x:Bind SelectedVisibility, Mode=OneWay}" />
+                                                            <FontIcon
+                                                                HorizontalAlignment="Center"
+                                                                VerticalAlignment="Center"
+                                                                FontSize="14"
+                                                                Foreground="{x:Bind CheckBrush}"
+                                                                Glyph="&#xE73E;"
+                                                                Visibility="{x:Bind SelectedVisibility, Mode=OneWay}" />
+                                                        </Grid>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+
+                                        <TextBlock
+                                            x:Name="AccentColorSelectionText"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Style="{StaticResource CaptionTextBlockStyle}"
+                                            Text="当前：跟随系统" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+
+                    <Grid
+                        x:Name="AboutPage"
+                        Padding="28,18,28,18"
+                        RowSpacing="14"
+                        Visibility="Collapsed">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Button
+                                x:Name="AboutBackButton"
+                                Grid.Column="0"
+                                Margin="0,0,10,0"
+                                VerticalAlignment="Center"
+                                AutomationProperties.Name="返回设置"
+                                Click="AboutBackButton_Click"
+                                Style="{StaticResource IconButtonStyle}"
+                                ToolTipService.ToolTip="返回设置">
+                                <SymbolIcon Symbol="Back" />
+                            </Button>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock
+                                    Style="{StaticResource TitleTextBlockStyle}"
+                                    Text="关于" />
+                            </StackPanel>
+                        </Grid>
+
+                        <ScrollViewer
+                            Grid.Row="1"
                             HorizontalScrollBarVisibility="Disabled"
                             VerticalScrollBarVisibility="Auto">
                             <StackPanel
                                 MaxWidth="620"
-                                Margin="0,18"
+                                Margin="0,8"
                                 HorizontalAlignment="Center"
                                 Spacing="16">
                                 <Border
@@ -734,7 +1087,7 @@
                                         HorizontalAlignment="Center"
                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                         Style="{StaticResource CaptionTextBlockStyle}"
-                                        Text="版本 0.1.0-alpha.1 · 早期开发阶段" />
+                                        Text="版本 0.1.0-alpha.2 · 早期开发阶段" />
                                 </StackPanel>
 
                                 <Border
@@ -849,9 +1202,11 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <Button
+                                x:Name="LicensesBackButton"
                                 Grid.Column="0"
                                 Margin="0,0,10,0"
                                 VerticalAlignment="Center"
+                                AutomationProperties.Name="返回关于"
                                 Click="LicensesBackButton_Click"
                                 Style="{StaticResource IconButtonStyle}"
                                 ToolTipService.ToolTip="返回关于">
@@ -865,8 +1220,10 @@
                         </Grid>
 
                         <Grid
+                            x:Name="LicensesBody"
                             Grid.Row="1"
-                            ColumnSpacing="16">
+                            ColumnSpacing="16"
+                            SizeChanged="LicensesBody_SizeChanged">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="230" />
                                 <ColumnDefinition Width="*" />
@@ -913,31 +1270,37 @@
                                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                 BorderThickness="1"
                                 CornerRadius="8">
-                                <Grid RowSpacing="8">
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="*" />
-                                    </Grid.RowDefinitions>
-                                    <StackPanel Grid.Row="0">
-                                        <TextBlock
-                                            x:Name="LicenseDocumentTitle"
-                                            Style="{StaticResource BodyStrongTextBlockStyle}"
-                                            Text="请选择许可证" />
-                                    </StackPanel>
-                                    <TextBox
-                                        x:Name="LicenseText"
-                                        Grid.Row="1"
-                                        Padding="0,8,4,0"
-                                        AcceptsReturn="True"
-                                        Background="Transparent"
-                                        BorderThickness="0"
-                                        FontFamily="Consolas"
-                                        FontSize="12"
-                                        IsReadOnly="True"
-                                        IsSpellCheckEnabled="False"
-                                        ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                        ScrollViewer.VerticalScrollBarVisibility="Auto"
-                                        TextWrapping="Wrap" />
+                                <Grid
+                                    x:Name="LicenseDocumentViewport"
+                                    SizeChanged="LicenseDocumentViewport_SizeChanged">
+                                    <Grid
+                                        x:Name="LicenseDocumentContent"
+                                        RowSpacing="8">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="*" />
+                                        </Grid.RowDefinitions>
+                                        <StackPanel Grid.Row="0">
+                                            <TextBlock
+                                                x:Name="LicenseDocumentTitle"
+                                                Style="{StaticResource BodyStrongTextBlockStyle}"
+                                                Text="请选择许可证" />
+                                        </StackPanel>
+                                        <TextBox
+                                            x:Name="LicenseText"
+                                            Grid.Row="1"
+                                            Padding="0,8,4,0"
+                                            AcceptsReturn="True"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            FontFamily="Consolas"
+                                            FontSize="12"
+                                            IsReadOnly="True"
+                                            IsSpellCheckEnabled="False"
+                                            ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                            ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                            TextWrapping="Wrap" />
+                                    </Grid>
                                 </Grid>
                             </Border>
                         </Grid>
@@ -1055,9 +1418,15 @@
                             FontSize="18"
                             Style="{StaticResource AccentButtonStyle}"
                             ToolTipService.ToolTip="播放或暂停">
-                            <SymbolIcon
-                                x:Name="PlayPauseSymbolIcon"
-                                Symbol="Play" />
+                            <FontIcon
+                                x:Name="PlayPauseIcon"
+                                FontSize="16"
+                                Glyph="&#xF5B0;"
+                                RenderTransformOrigin="0.5,0.5">
+                                <FontIcon.RenderTransform>
+                                    <ScaleTransform ScaleX="0.94" />
+                                </FontIcon.RenderTransform>
+                            </FontIcon>
                         </Button>
                         <Button
                             x:Name="NextButton"
@@ -1188,6 +1557,12 @@
             VerticalAlignment="Bottom"
             IsClosable="True"
             IsOpen="False"
-            Severity="Informational" />
+            Severity="Informational">
+            <InfoBar.Resources>
+                <SolidColorBrush
+                    x:Key="InfoBarInformationalSeverityBackgroundBrush"
+                    Color="{ThemeResource SolidBackgroundFillColorBase}" />
+            </InfoBar.Resources>
+        </InfoBar>
     </Grid>
 </Window>

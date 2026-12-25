@@ -40,9 +40,11 @@ public sealed class PlayerViewModel : IDisposable
     private bool _isMuted;
     private bool _shuffle;
     private bool _handlingMediaEnded;
+    private bool _transparencyEnabled = true;
     private double _volume;
     private RepeatMode _repeatMode;
     private AppThemeMode _themeMode;
+    private string? _accentColorHex;
     private TimeSpan _position;
     private TimeSpan _duration;
     private string _searchQuery = string.Empty;
@@ -63,6 +65,8 @@ public sealed class PlayerViewModel : IDisposable
         _volume = Math.Clamp(savedState.Volume, 0, 1);
         _isMuted = savedState.IsMuted;
         _themeMode = savedState.ThemeMode;
+        _transparencyEnabled = savedState.TransparencyEnabled;
+        _accentColorHex = AccentColorPalette.NormalizeHex(savedState.AccentColorHex);
         SavedCurrentTrackId = savedState.CurrentTrackId;
         SavedPosition = TimeSpan.FromSeconds(Math.Max(0, savedState.PositionSeconds));
 
@@ -112,6 +116,10 @@ public sealed class PlayerViewModel : IDisposable
     public RepeatMode RepeatMode => _repeatMode;
 
     public AppThemeMode ThemeMode => _themeMode;
+
+    public bool TransparencyEnabled => _transparencyEnabled;
+
+    public string? AccentColorHex => _accentColorHex;
 
     public TimeSpan Position => _position;
 
@@ -592,6 +600,31 @@ public sealed class PlayerViewModel : IDisposable
         StateChanged?.Invoke();
     }
 
+    public void SetTransparencyEnabled(bool enabled)
+    {
+        if (_transparencyEnabled == enabled)
+        {
+            return;
+        }
+
+        _transparencyEnabled = enabled;
+        SaveState();
+        StateChanged?.Invoke();
+    }
+
+    public void SetAccentColor(string? colorHex)
+    {
+        var normalized = AccentColorPalette.NormalizeHex(colorHex);
+        if (string.Equals(_accentColorHex, normalized, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _accentColorHex = normalized;
+        SaveState();
+        StateChanged?.Invoke();
+    }
+
     public void SaveState()
     {
         if (_disposed)
@@ -607,7 +640,9 @@ public sealed class PlayerViewModel : IDisposable
             Shuffle = _shuffle,
             Volume = _volume,
             IsMuted = _isMuted,
-            ThemeMode = _themeMode
+            ThemeMode = _themeMode,
+            TransparencyEnabled = _transparencyEnabled,
+            AccentColorHex = _accentColorHex
         });
         _lastStateSaveAt = DateTimeOffset.UtcNow;
     }

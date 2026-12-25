@@ -32,6 +32,10 @@ public sealed class AppPlaybackState
     public bool IsMuted { get; set; }
 
     public AppThemeMode ThemeMode { get; set; } = AppThemeMode.System;
+
+    public bool TransparencyEnabled { get; set; } = true;
+
+    public string? AccentColorHex { get; set; }
 }
 
 public sealed record UserNotification(string Message, bool IsError = false);

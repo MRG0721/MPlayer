@@ -1,7 +1,7 @@
 # MPlayer 项目手册
 
-> 文档基准日期：2026-12-24  
-> 适用版本：`0.1.0-alpha.1`（早期开发阶段）  
+> 文档基准日期：2026-12-25
+> 适用版本：`0.1.0-alpha.2`（早期开发阶段）
 > 项目根目录：`C:\Users\mrg0721\Desktop\MPlayer`
 
 本文档是 MPlayer 的全量工程手册，记录当前代码的真实行为、架构、数据格式、构建方式、设计决策、验证记录、已知限制和维护方法。`README.md` 是快速入口，本手册是项目的事实基线，本文档由 AI 辅助编写，如有纰漏，可联系作者手动修改。
@@ -125,14 +125,12 @@ MPlayer 是一个面向 Windows 的本地音频播放器，使用纯 WinUI 3、X
 
 ### 2.5 外观与窗口
 
-- 浅色、深色、跟随系统。
-- 点击侧栏底部“外观”按钮循环切换：
-
-```text
-跟随系统 → 浅色 → 深色 → 跟随系统
-```
-
-- Mica 窗口背景。
+- 侧栏底部提供“设置”选项卡；原侧栏“外观”和“关于”入口均迁入设置页。
+- “设置 → 外观”页面包含：
+  - **选择模式**：`ComboBox`，顺序为“跟随系统”、“深色”、“浅色”。
+  - **透明效果**：`ToggleSwitch`，副标题“取决于 Windows 是否启用了「透明效果」”。系统关闭透明效果时开关强制为关且禁用，同时 MPlayer 使用纯色背景；系统启用时允许用户开关 MPlayer 的 Mica 透明效果。
+  - **主题色**：“跟随系统”选项加 36 个 Windows 11 预设颜色；手动选择后即时覆盖 MPlayer 的强调色画刷，按钮、导航指示、滑块、开关等同步变色。
+- Mica 窗口背景；关闭透明效果时回退到 Fluent 纯色窗口背景。
 - 自定义 XAML 标题栏：应用图标、名称、系统最小化/最大化/关闭按钮。
 - 标题栏按钮颜色随实际主题切换。
 - 窗口尺寸变化时自动切换紧凑导航和紧凑播放栏。
@@ -148,6 +146,8 @@ MPlayer 是一个面向 Windows 的本地音频播放器，使用纯 WinUI 3、X
 - 音量。
 - 静音状态。
 - 外观模式。
+- 透明效果偏好。
+- 手动主题色（为空时跟随系统）。
 
 应用重启后恢复上述状态，但不会自动发声，恢复为暂停状态。
 
@@ -168,8 +168,9 @@ AlbumTitle: 文件扩展名，例如 FLAC
 
 ### 2.8 关于与开放源代码许可
 
-- 侧栏底部提供“关于”入口。
-- 关于页显示应用图标、名称、`版本 0.1.0-alpha.1 · 早期开发阶段`、`Copyright 2026 MRG0721` 和 Apache-2.0 范围。
+- 侧栏底部“设置”页提供“关于”和“外观”两个入口。
+- 关于页显示应用图标、名称、`版本 0.1.0-alpha.2 · 早期开发阶段`、`Copyright 2026 MRG0721` 和 Apache-2.0 范围。
+- 关于页顶部提供返回设置按钮。
 - “开放源代码许可”入口打开应用内许可页。
 - “在 Github 上查看”入口使用系统默认浏览器打开 `https://github.com/MRG0721/MPlayer`，URL 不显示在界面上。
 - 许可页提供 17 个离线许可/声明文档：
@@ -220,7 +221,7 @@ AlbumTitle: 文件扩展名，例如 FLAC
 - .NET SDK：`11.0.101`
 - MSBuild：Visual Studio 2026 `18.13.2`
 - Windows SDK Include：`10.0.26100.0`
-- 当前机器系统强调色为绿色，应用通过主题资源动态继承，不硬编码绿色。
+- 当前机器系统强调色为绿色；MPlayer 默认跟随系统，并支持在“设置 → 外观”中手动覆盖。
 
 ### 3.3 构建配置
 
@@ -232,6 +233,8 @@ AlbumTitle: 文件扩展名，例如 FLAC
 <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
 <RootNamespace>MPlayer</RootNamespace>
 <AssemblyName>MPlayer</AssemblyName>
+<Version>0.1.0-alpha.2</Version>
+<InformationalVersion>$(Version)</InformationalVersion>
 <Platforms>x64</Platforms>
 <PlatformTarget>x64</PlatformTarget>
 <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -249,7 +252,7 @@ AlbumTitle: 文件扩展名，例如 FLAC
 
 - `NuGetAudit=false` 是为了在受限网络环境中避免还原时持续访问 NuGet 漏洞源。
 - `<InformationalVersion>` 直接引用 `$(Version)`，因此关于页显示版本与预发布水印判断保持一致；`AssemblyVersion`/`FileVersion` 仍按发布策略单独维护。
-- `EnableWatermark` 未由外部指定时，根据 `Version` 是否包含 `-` 自动计算：`0.1.0-alpha.1`、`0.3.0-beta.3`、`1.2.0-rc.2` 启用，`0.1.0`、`0.2.0` 等稳定版本禁用。
+- `EnableWatermark` 未由外部指定时，根据 `Version` 是否包含 `-` 自动计算：`0.1.0-alpha.2`、`0.3.0-beta.3`、`1.2.0-rc.2` 启用，`0.1.0`、`0.2.0` 等稳定版本禁用。
 - 可在命令行用 `/p:EnableWatermark=true` 强制启用，或用 `/p:EnableWatermark=false` 强制禁用；这类覆盖仅限本地诊断，正式稳定版不得强制启用。
 - 仅 `EnableWatermark=true` 时定义 `WATERMARK_ENABLED`，并保留 `Controls/WatermarkOverlay.xaml(.cs)` 的 `Page`/`Compile` 项；禁用时会移除这两个构建项。
 - 项目没有显式 `Microsoft.Web.WebView2` 包引用；输出目录中的 `WebView2Loader.dll` 是 Windows App SDK/WinUI 依赖链的传递产物，应用当前不使用 WebView。
@@ -259,7 +262,7 @@ AlbumTitle: 文件扩展名，例如 FLAC
 
 ## 4. 仓库结构
 
-当前 19 个源码文件（其中水印组件的 2 个文件仅在 `EnableWatermark=true` 时参与编译）：
+当前 20 个源码文件（其中水印组件的 2 个文件仅在 `EnableWatermark=true` 时参与编译）：
 
 ```text
 MPlayer/
@@ -285,6 +288,7 @@ MPlayer/
       │  ├─ WatermarkOverlay.xaml
       │  └─ WatermarkOverlay.xaml.cs
       ├─ Models/
+      │  ├─ AccentColorOption.cs
       │  ├─ AppPlaybackState.cs
       │  ├─ LicenseDocument.cs
       │  ├─ LibraryModels.cs
@@ -306,11 +310,13 @@ MPlayer/
 
 | 文件 | 行数 | 职责 |
 |---|---:|---|
-| `MainWindow.xaml` | 1193 | 主窗口、音乐库、正在播放、关于、许可页、控件、样式 |
-| `MainWindow.xaml.cs` | 850 | UI 同步、选择器、拖放、响应式布局、主题、许可加载、GitHub 外链、条件水印挂载 |
+| `MPlayer.App.csproj` | 94 | 目标框架、版本、依赖、水印条件、许可资源与发布资源规则 |
+| `app.manifest` | 21 | PerMonitorV2 DPI 与长路径感知 |
+| `MainWindow.xaml` | 1568 | 主窗口、音乐库、正在播放、设置、外观、关于、许可页、控件、样式 |
+| `MainWindow.xaml.cs` | 1557 | UI 同步、选择器、拖放、响应式布局、主题/透明/强调色、页面转场、许可加载、GitHub 外链、条件水印挂载 |
 | `WatermarkOverlay.xaml` | 34 | 水印叠加层视觉样式与倾斜画布 |
 | `WatermarkOverlay.xaml.cs` | 91 | 水印挂载、重复排布、窗口尺寸响应与裁剪 |
-| `PlayerViewModel.cs` | 1070 | 播放状态机、队列、切歌、规则、封面调度、持久化协调 |
+| `PlayerViewModel.cs` | 1105 | 播放状态机、队列、切歌、规则、封面调度、主题/透明/主题色状态、持久化协调 |
 | `LibraryService.cs` | 404 | 文件扫描、音乐库去重、路径安全、`library.json` |
 | `LicenseRegistry.cs` | 147 | 17 个许可文档注册、资源读取和文本缓存 |
 | `PlaybackService.cs` | 149 | `MediaPlayer` 事件和 SMTC 封装 |
@@ -319,7 +325,8 @@ MPlayer/
 | `AppLog.cs` | 33 | 轻量文本日志 |
 | `TrackItem.cs` | 106 | 列表项、时长文本、内存封面属性 |
 | `LicenseDocument.cs` | 15 | 许可文档注册模型 |
-| `AppPlaybackState.cs` | 37 | 播放与外观状态模型 |
+| `AppPlaybackState.cs` | 41 | 播放、主题、透明效果与手工主题色状态模型 |
+| `AccentColorOption.cs` | 164 | 36 个 Windows 预设主题色、颜色解析与选择通知 |
 | `LibraryModels.cs` | 38 | 音乐库持久化模型 |
 | `App.xaml(.cs)` | 38 | WinUI 应用入口和控件资源 |
 
@@ -334,8 +341,10 @@ App
 └─ MainWindow (XAML + code-behind)
    ├─ NavigationView / LibraryPage
    ├─ NavigationView / NowPlayingPage
-   ├─ AboutPage / LicensesPage
-   │  └─ GitHub 外部链接入口
+   ├─ SettingsPage
+   │  ├─ AppearancePage
+   │  └─ AboutPage
+   │     └─ LicensesPage / GitHub 外部链接入口
    ├─ PlayerBar
    ├─ WatermarkOverlay (UserControl，预发布版本启用)
    │  └─ 45° 半透明 “testing” 水印
@@ -374,10 +383,11 @@ App
 
 - `TrackList.ItemsSource` 通过 `x:Bind ViewModel.FilteredTracks` 绑定 `ObservableCollection<TrackItem>`。
 - `TrackItem` 实现 `INotifyPropertyChanged`，用于 `DurationText` 和 `CoverImage`。
+- `AccentColorItemsControl.ItemsSource` 绑定 36 个 `AccentColorOption`；该模型实现 `INotifyPropertyChanged`，用于更新选中环与对勾可见性。
 - `PlayerViewModel` 通过 `StateChanged`、`LibraryChanged`、`Notification` 事件通知窗口。
-- `MainWindow.UpdateUiState()` 和 `UpdateLibraryLayout()` 直接操作命名控件。
+- `MainWindow.UpdateUiState()`、`UpdateLibraryLayout()` 和 `UpdateAppearancePage()` 直接操作命名控件。
 
-这种模式代码量较小、行为直观，但窗口代码后置较大；目前水印已拆为独立 `UserControl`，未来页面增多时建议继续拆分页面或迁移到 MVVM 工具包。
+这种模式代码量较小、行为直观，但窗口代码后置较大；目前只有水印拆为独立 `UserControl`，设置、外观、关于、许可、音乐库和正在播放仍内联在 `MainWindow.xaml`，后续建议继续拆分页面或迁移到 MVVM 工具包。
 
 ---
 
@@ -393,17 +403,18 @@ App
 `MainWindow` 构造函数：
 
 1. 先创建 `PlayerViewModel`。
-2. 调用 `InitializeComponent()`。
-3. 订阅 ViewModel 事件。
-4. 设置 `MicaBackdrop`，类型为 `MicaKind.Base`。
-5. 开启自定义标题栏：
+2. 创建 `UISettings` 并调用 `InitializeComponent()`。
+3. 只将音乐库页面挂载到 `PageHost`，初始化 36 个主题色选项与外观控件。
+4. 订阅 ViewModel 事件和系统透明效果/强调色变化事件。
+5. 设置 `MicaBackdrop`，类型为 `MicaKind.Base`。
+6. 开启自定义标题栏：
    - `ExtendsContentIntoTitleBar=true`
    - `SetTitleBar(AppTitleBar)`
-6. 将窗口尺寸设为 `1180 × 780` 像素。
-7. 将标题栏高度选项设为 `TitleBarHeightOption.Tall`。
-8. 订阅主题变化、Loaded 和 Closed。
-9. 应用上一次保存的外观模式。
-10. 做第一轮 UI 与响应式布局更新。
+7. 将窗口尺寸设为 `1180 × 780` 像素。
+8. 将标题栏高度选项设为 `TitleBarHeightOption.Tall`。
+9. 订阅主题变化、Loaded 和 Closed。
+10. 应用上一次保存的外观模式、手工强调色和透明效果偏好。
+11. 做第一轮 UI 与响应式布局更新。
 
 ViewModel 构造阶段会立即读取 `playback-state.json`，恢复：
 
@@ -412,6 +423,8 @@ ViewModel 构造阶段会立即读取 `playback-state.json`，恢复：
 - 音量
 - 静音
 - 外观模式
+- 透明效果偏好
+- 手动主题色
 - 上次曲目 ID
 - 上次播放位置
 
@@ -421,19 +434,20 @@ ViewModel 构造阶段会立即读取 `playback-state.json`，恢复：
 
 `RootGrid_Loaded` 执行一次：
 
-1. 根据实际窗口尺寸计算响应式布局。
-2. 调用 `PlayerViewModel.InitializeAsync()`。
-3. `LibraryService.Restore()` 读取并清理 `library.json`。
-4. 将曲目转换为 `TrackItem`，加入完整集合和过滤集合。
-5. 选择上次曲目；找不到时选择第一首。
-6. 启动所有会话封面的后台任务，当前曲目优先。
-7. 调用 `SelectTrackAsync(current, autoplay=false, savedPosition)`：
+1. 应用透明效果和外观页状态。
+2. 根据实际窗口尺寸计算响应式布局。
+3. 调用 `PlayerViewModel.InitializeAsync()`。
+4. `LibraryService.Restore()` 读取并清理 `library.json`。
+5. 将曲目转换为 `TrackItem`，加入完整集合和过滤集合。
+6. 选择上次曲目；找不到时选择第一首。
+7. 启动所有会话封面的后台任务，当前曲目优先。
+8. 调用 `SelectTrackAsync(current, autoplay=false, savedPosition)`：
    - 解析文件为 `StorageFile`。
    - 向 `MediaPlayer` 设置媒体源。
    - `MediaOpened` 后设置保存位置。
    - 保持暂停。
-8. 更新列表、空状态、正在播放页和底部栏。
-9. 尝试把初始焦点移出 `NavigationView` 默认折叠按钮。
+9. 更新列表、空状态、正在播放页和底部栏。
+10. 尝试把初始焦点移出 `NavigationView` 默认折叠按钮。
 
 ### 6.3 启动恢复的设计约束
 
@@ -446,8 +460,9 @@ ViewModel 构造阶段会立即读取 `playback-state.json`，恢复：
 
 `MainWindow.Closed`：
 
-1. 调用 `ViewModel.SaveState()`。
-2. 调用 `ViewModel.Dispose()`：
+1. 取消订阅 `UISettings` 事件并停止正在运行的页面/许可 Storyboard。
+2. 调用 `ViewModel.SaveState()`。
+3. 调用 `ViewModel.Dispose()`：
    - 增加加载版本号。
    - 取消封面任务。
    - 再保存一次状态。
@@ -517,9 +532,9 @@ ViewModel 构造阶段会立即读取 `playback-state.json`，恢复：
 
 PaneFooter：
 
-- `ThemeButton`
-- 文案：`外观：跟随系统 / 浅色 / 深色`
-- 每次点击循环主题。
+- 仅保留 `SettingsButton`（图标 `E713`，文案“设置”）。
+- 点击后以主选项卡纵向动画进入 `SettingsPage`。
+- 原侧栏“外观”和“关于”按钮已移除，入口迁入设置页。
 
 ### 7.4 音乐库页面
 
@@ -658,30 +673,30 @@ PaneFooter：
 
 ### 7.7 控制图标规范
 
-当前控制按钮统一使用 WinUI 原生 `SymbolIcon`，不允许改回手写路径图标：
+当前控制按钮使用 WinUI 原生图标控件，不允许改回手写路径图标。除播放/暂停圆按钮外使用 `SymbolIcon`；播放/暂停圆按钮使用 `FontIcon`，从 `SymbolThemeFontFamily` 取用实心白色字形，以匹配强调色圆形按钮：
 
-| 控件 | Symbol |
+| 控件 | 图标 |
 |---|---|
-| 正在播放导航 | `Play` |
-| 播放全部 | `Play` |
-| 列表播放列 | `Play` |
-| 随机 | `Shuffle` |
-| 上一首 | `Previous` |
-| 播放/暂停 | `Play` / `Pause` |
-| 下一首 | `Next` |
-| 列表循环 | `RepeatAll` |
-| 单曲循环 | `RepeatOne` |
-| 音量 | `Volume` |
-| 静音 | `Mute` |
+| 正在播放导航 | `SymbolIcon`：`Play` |
+| 播放全部 | `SymbolIcon`：`Play` |
+| 列表播放列 | `SymbolIcon`：`Play` |
+| 随机 | `SymbolIcon`：`Shuffle` |
+| 上一首 | `SymbolIcon`：`Previous` |
+| 播放/暂停 | `FontIcon`：`U+F5B0`（播放）/ `U+F8AE`（暂停） |
+| 下一首 | `SymbolIcon`：`Next` |
+| 列表循环 | `SymbolIcon`：`RepeatAll` |
+| 单曲循环 | `SymbolIcon`：`RepeatOne` |
+| 音量 | `SymbolIcon`：`Volume` |
+| 静音 | `SymbolIcon`：`Mute` |
 
 尺寸来自父按钮 `FontSize`：
 
 - 普通图标按钮：18。
 - 图标 ToggleButton：16。
 - 列表播放图标：Viewbox 12。
-- 播放圆按钮：36×36、圆角 18、Padding 0、内容居中、FontSize 18。
+- 播放圆按钮：36×36、圆角 18、Padding 0、内容居中；内部 `FontIcon` 使用 FontSize 16，并以 0.94 横向缩放略微收窄。
 
-这套选择源于一次图标迭代：手写 `Path`/Canvas 图标被判定过于简陋且存在裁切，最终改为 Windows 11 官方符号。
+这套选择源于一次图标迭代：手写 `Path`/Canvas 图标被判定过于简陋且存在裁切，最终改为 Windows 11 官方符号。播放/暂停圆按钮在 `v0.1.0-alpha.2` 中进一步改用同字体内的实心字形，其余控制图标保持不变。
 
 ### 7.8 拖放覆盖层
 
@@ -700,6 +715,7 @@ PaneFooter：
 - `Margin=0,0,20,94`。
 - 最大宽度 560。
 - 可手动关闭。
+- Informational 背景覆盖为不透明的 `SolidBackgroundFillColorBase`（浅色 `#F3F3F3`、深色 `#202020`），不使用 WinUI 默认的半透明 `InfoBarInformationalSeverityBackgroundBrush`，避免弹窗透出页面内容和 Mica。
 - Informational 消息 2.8 秒后自动关闭。
 - Error 不自动关闭。
 - 使用递增版本号避免旧定时器关闭新消息。
@@ -726,17 +742,26 @@ PaneFooter：
 - 正在播放 StackPanel Spacing：8，否则 14。
 - 正在播放内容上下边距：2，否则 12。
 
-### 7.11 关于页与许可页
+### 7.11 设置、外观、关于与许可页
 
-侧栏 PaneFooter 包含两个普通按钮：
+侧栏 PaneFooter 仅包含 `SettingsButton`。`SettingsPage` 是主层级页面，提供两个入口：
 
-- `ThemeButton`：切换外观。
-- `AboutButton`：打开关于页。
+- `SettingsAppearanceButton`：进入独立的 `AppearancePage`。
+- `SettingsAboutButton`：进入 `AboutPage`。
+
+`AppearancePage`：
+
+- 顶部返回按钮返回设置页。
+- “选择模式”卡片：`ComboBox` 顺序为“跟随系统”、“深色”、“浅色”，直接替代原侧栏外观循环按钮。
+- “透明效果”卡片：开关式 `ToggleSwitch`，副标题为“取决于 Windows 是否启用了「透明效果」”。系统未启用透明效果时开关为关且禁用，并由窗口使用纯色背景；系统启用时控制是否使用 MicaBackdrop。
+- “主题色”卡片：提供“跟随系统”与 36 个 Windows 11 预设颜色。选择预设后直接更新当前主题的 `AccentFillColor*`、`AccentTextFillColor*` 与相关强调色画刷，覆盖系统强调色；选择“跟随系统”后恢复 `UISettings` 提供的系统强调色。
+- 当前选中的主题色显示选择环与对勾，卡片底部显示“当前：跟随系统”或对应颜色名称。
 
 `AboutPage`：
 
+- 作为设置子页，顶部提供返回设置按钮。
 - 72×72 应用图标。
-- MPlayer、产品说明、`0.1.0-alpha.1` 信息版本和早期开发阶段标识。
+- MPlayer、产品说明、`0.1.0-alpha.2` 信息版本和早期开发阶段标识。
 - 卡片显示 `Copyright 2026 MRG0721` 与“源代码的原创部分采用 Apache License 2.0 许可”。
 - `OpenSourceLicensesButton` 打开应用内许可页。
 - `ViewOnGithubButton` 位于许可入口下方，显示“在 Github 上查看”，点击后使用默认浏览器打开项目仓库，不在界面展示 URL。
@@ -762,6 +787,21 @@ PaneFooter：
 - `IsHitTestVisible=False`，输入事件透传到下方界面；`AutomationProperties.AccessibilityView=Raw`，避免重复水印进入常规无障碍树。
 - 样式、常量和生成逻辑只存在于 `src/MPlayer.App/Controls/WatermarkOverlay.xaml(.cs)`；`MainWindow` 只保留受 `#if WATERMARK_ENABLED` 保护的挂载调用。
 - 正式稳定版禁止使用 `EnableWatermark` 覆盖来保留水印；该参数只用于本地诊断。
+
+### 7.13 页面与许可内容转场
+
+页面切换使用与 Windows 设置一致的滑动进入逻辑，方向描述的是新内容的实际运动方向：
+
+- 主选项卡（音乐库、正在播放、设置）：向上滑入，`Y +140 → 0`，时长 350ms。
+- 设置进入外观/关于、关于进入开放源代码许可：向左滑入，`X +160 → 0`，时长 400ms。
+- 外观/关于返回设置、开放源代码许可返回关于：向右滑入，`X -160 → 0`，时长 400ms。
+- 许可列表切换任意项目：左侧常驻列表与右侧卡片容器不动，仅 `LicenseDocumentContent` 向上滑入，`Y +20 → 0`，时长 350ms。
+
+页面转场在点击后立即启动，不添加人为延迟，也不对进入页面做透明度淡入；新页面以完整不透明度直接进入。所有滑动统一使用 `ExponentialEase/EaseOut`、`Exponent=10`，该参数由本机 Windows 11 设置转场的逐帧位移拟合得到：设置会在页面准备完成后显示约 350ms 的纵向或约 400ms 的横向强减速滑动，新页本身保持全不透明；其约 150–330ms 的准备等待取决于子页构建耗时，不属于固定动画时长。`PageHost`、`LicensesBody` 和 `LicenseDocumentViewport` 按实际尺寸裁切，避免过渡内容溢出内容区或卡片。每个 Storyboard 在完成或页面切出时都会显式调用 `Stop()`，随后重置基础属性，避免 `FillBehavior.HoldEnd` 在后续进入时持续占用 `Opacity`/`TranslateTransform`；系统关闭动画效果（`UISettings.AnimationsEnabled=false`）时跳过转场并直接显示目标页面。
+
+以上方向、位移、时长、缓动、全不透明进入、无固定延迟、前台单页挂载、Storyboard 停止和裁切要求作为强制规范。
+
+`PageHost.Children` 在任意时刻只挂载当前前台页面。切出页面会先停止关联动画、复位透明度和位移、设为 `Collapsed`，再从 `PageHost` 中移除，使其退出布局、渲染、命中测试和无障碍树；再次进入时先写入起始偏移，再重新挂载并启动转场，避免首帧闪出终态。由于当前页面仍在 `MainWindow.xaml` 中内联声明并由 `x:Name` 字段持有，移除可视化树释放的是页面布局与合成资源，而不是销毁托管页面对象本身。
 
 ---
 
@@ -904,6 +944,22 @@ ViewModel.ApplySearch(sender.Text);
 2. 目标地址固定为 `https://github.com/MRG0721/MPlayer`，仅保存在 `GithubRepositoryUri` 中，不渲染为界面文本。
 3. 系统使用默认浏览器打开该地址。
 4. 启动失败或抛出异常时记录日志，并通过 `StatusInfoBar` 显示“无法打开浏览器”。
+
+### 8.8 设置与外观
+
+设置入口：
+
+- 侧栏 `SettingsButton` 进入 `SettingsPage`。
+- `SettingsAppearanceButton` 进入独立的 `AppearancePage`。
+- `SettingsAboutButton` 进入 `AboutPage`；关于页顶部 `AboutBackButton` 返回设置。
+
+外观页交互：
+
+1. “选择模式” `ComboBox` 的索引映射为 `0=System`、`1=Dark`、`2=Light`；触发 `ThemeModeComboBox_SelectionChanged` 后调用 `ViewModel.SetThemeMode` 与 `ApplyTheme`。
+2. “透明效果” `ToggleSwitch` 先读取 `UISettings.AdvancedEffectsEnabled`；系统禁用透明效果时控件强制为关且禁用。系统启用时用户可切换 `ViewModel.TransparencyEnabled`，并立即调用 `ApplyTransparency`。
+3. “主题色”区域的 `SystemAccentButton` 将 `AccentColorHex` 置空并恢复系统强调色；36 个颜色按钮将对应 `#RRGGBB` 写入 `AccentColorHex`。
+4. 每次选择后调用 `ApplyAccentColor` 更新活跃主题强调色画刷，并调用 `UpdateAppearancePage` 刷新选中环、对勾和“当前：…”文本。
+5. `StateService` 将 `ThemeMode`、`TransparencyEnabled`、`AccentColorHex` 一并写入 `playback-state.json`。
 
 ---
 
@@ -1289,11 +1345,13 @@ public enum AppThemeMode
 }
 ```
 
-切换顺序固定为：
+“设置 → 外观”的“选择模式”下拉框按以下顺序显示：
 
 ```text
-System → Light → Dark → System
+跟随系统 → 深色 → 浅色
 ```
+
+选择后立即更新 `RootGrid.RequestedTheme` 并持久化到 `playback-state.json`。
 
 ### 12.2 XAML 主题
 
@@ -1318,7 +1376,7 @@ SystemBackdrop = new MicaBackdrop
 };
 ```
 
-`RootGrid` 背景透明，页面大面积容器使用半透明 Fluent 资源，不绘制复杂背景图。
+`RootGrid` 背景透明，页面大面积容器使用半透明 Fluent 资源，不绘制复杂背景图。仅当 Windows 的 `UISettings.AdvancedEffectsEnabled` 与 MPlayer 的“透明效果”开关同时为真时启用 Mica；否则 `SystemBackdrop=null`，窗口改用纯色背景（深色 `#202020`、浅色 `#F3F3F3`）。监听 `AdvancedEffectsEnabledChanged`，系统设置变化时实时更新开关可用状态与窗口背景。
 
 最低目标系统是 Windows 10 19041，但 Mica 的完整视觉体验以 Windows 11 为准；旧系统由 Windows App SDK 负责降级。
 
@@ -1337,7 +1395,16 @@ SystemBackdrop = new MicaBackdrop
 - `AccentTextFillColorPrimaryBrush`
 - `AccentButtonStyle`
 
-没有在业务 UI 中硬编码“Windows 默认蓝”。系统强调色变化时，按钮、选中标记、播放圆按钮等会随之变化。
+没有在业务 UI 中硬编码“Windows 默认蓝”；仅在 `UISettings` 读取失败时使用 `#0078D4` 作为兜底。系统强调色变化时，按钮、选中标记、播放圆按钮等会随之变化。
+
+### 12.6 手动主题色覆盖
+
+- `AccentColorPalette` 保存从 Windows 11 设置“颜色”页采样得到的 36 个预设颜色（4×9 色板）及中文名称。
+- “跟随系统”使用 `UISettings.GetColorValue(UIColorType.Accent)` 及 `AccentLight1..3`、`AccentDark1..3`。
+- 手动颜色根据基础色计算 `Light1..3`（向白色混合 10%/20%/30%）与 `Dark1..3`（向黑色混合 10%/20%/30%）。
+- `ApplyAccentColor` 原地更新当前主题实际使用的 `AccentFillColor*`、`AccentTextFillColor*`、`AccentButtonBackground*` 及相关强调色画刷，因此 `AccentButtonStyle`、导航指示、滑块、开关和自绘图标会同步更新。
+- 深色主题使用 `Light2/Light3` 作为填充和强调文字，浅色主题使用 `Dark1/Dark2/Dark3`；主题切换时重新计算写回。
+- 监听 `UISettings.ColorValuesChanged` 更新系统色预览与系统强调色。
 
 ---
 
@@ -1422,7 +1489,9 @@ JSON 使用 Web 默认命名策略，即 camelCase，格式化缩进。
   "shuffle": false,
   "volume": 0.8,
   "isMuted": false,
-  "themeMode": "System"
+  "themeMode": "System",
+  "transparencyEnabled": true,
+  "accentColorHex": null
 }
 ```
 
@@ -1437,6 +1506,8 @@ JSON 使用 Web 默认命名策略，即 camelCase，格式化缩进。
 | `volume` | `0.8` |
 | `isMuted` | `false` |
 | `themeMode` | `System` |
+| `transparencyEnabled` | `true` |
+| `accentColorHex` | `null`（跟随 Windows 系统强调色） |
 
 加载或保存异常会写入日志并回退默认值/忽略失败。
 
@@ -1539,6 +1610,8 @@ JSON 使用 Web 默认命名策略，即 camelCase，格式化缩进。
 | `Volume` | `double` | 0～1 |
 | `RepeatMode` | `RepeatMode` | 循环模式 |
 | `ThemeMode` | `AppThemeMode` | 外观模式 |
+| `TransparencyEnabled` | `bool` | MPlayer 透明效果偏好 |
+| `AccentColorHex` | `string?` | 手动主题色；`null` 表示跟随系统 |
 | `Position` | `TimeSpan` | 当前进度 |
 | `Duration` | `TimeSpan` | 总时长 |
 | `ProgressValue` | `double` | 0～1000 |
@@ -1571,6 +1644,8 @@ JSON 使用 Web 默认命名策略，即 camelCase，格式化缩进。
 | `ToggleShuffle()` | 切换随机 |
 | `CycleRepeatMode()` | 切换循环 |
 | `SetThemeMode(mode)` | 设置外观 |
+| `SetTransparencyEnabled(bool)` | 设置透明效果偏好 |
+| `SetAccentColor(string?)` | 设置手动主题色或恢复跟随系统 |
 | `SaveState()` | 写播放状态 |
 | `Dispose()` | 取消封面任务并释放 MediaPlayer |
 
@@ -1652,6 +1727,14 @@ record TrackData(
 ```csharp
 record UserNotification(string Message, bool IsError = false)
 ```
+
+`AccentColorOption`：
+
+- 表示 Windows 设置色板中的一个主题色选项。
+- 持有 `Id / Name / ColorHex / SwatchBrush / CheckBrush` 和选择状态通知。
+- `AccentColorPalette` 提供 36 个预设颜色、十六进制颜色解析与规范化。
+
+`AppPlaybackState` 额外保存 `TransparencyEnabled`（默认 `true`）和 `AccentColorHex`（默认 `null`）。
 
 ### 15.6 `WatermarkOverlay`
 
@@ -1766,7 +1849,7 @@ artifacts/
 5. 校验 `MPlayer.exe`、核心运行时文件、`App.xbf`、`MainWindow.xbf`、`MPlayer.pri`（预发布版还包含 `Controls\WatermarkOverlay.xbf`）、`includedFrameworks` 及对应版本的 .NET Runtime 许可证/第三方声明。
 6. 以单一顶层目录压缩 ZIP，并生成 SHA-256 校验文件。
 
-`artifacts/` 已被 `.gitignore` 忽略，不提交到仓库。水印仍由 `Version` 自动决定：当前 `0.1.0-alpha.1` 的便携 Release 包包含水印，正式版不包含。
+`artifacts/` 已被 `.gitignore` 忽略，不提交到仓库。水印仍由 `Version` 自动决定：当前 `0.1.0-alpha.2` 的便携 Release 包包含水印，正式版不包含。
 
 ---
 
@@ -1778,6 +1861,8 @@ artifacts/
 
 - 布局、控件、资源：`MainWindow.xaml`
 - UI 同步：`MainWindow.xaml.cs`
+- 主题色条目与色板模型：`Models/AccentColorOption.cs`
+- 页面/许可内容转场：见 7.13 页面与许可内容转场
 - 水印样式与排布：`Controls/WatermarkOverlay.xaml(.cs)`；不要在 `MainWindow` 内复制水印常量或样式
 - 水印构建开关：`MPlayer.App.csproj` 的 `Version` 预发布检测、`EnableWatermark` 显式覆盖、`WATERMARK_ENABLED` 及 `Page`/`Compile Remove` 规则
 - 状态与业务：`PlayerViewModel.cs`
@@ -1823,6 +1908,7 @@ artifacts/
 
 - `LibraryModels.cs`
 - `AppPlaybackState.cs`
+- `PlayerViewModel.cs`
 - `LibraryService.cs`
 - `StateService.cs`
 
@@ -1865,9 +1951,20 @@ artifacts/
 - `SeekSlider`
 - `VolumeSlider`
 - `SearchBox`
-- `ThemeButton`
 - `LibraryNavItem`
 - `NowPlayingNavItem`
+- `SettingsButton`
+- `SettingsAppearanceButton`
+- `SettingsAboutButton`
+- `AppearanceBackButton`
+- `ThemeModeComboBox`
+- `TransparencyToggleSwitch`
+- `SystemAccentButton`
+- `AccentColorItemsControl`
+- `AboutBackButton`
+- `OpenSourceLicensesButton`
+- `LicensesBackButton`
+- `LicenseList`
 - `TrackList`
 - `CurrentTitleText`
 - `CurrentTimeText`
@@ -1924,10 +2021,10 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - Debug x64：多次无警告通过。
 - Release x64：最终版本无警告通过。
 - 加入独立水印控件与 GitHub 外链入口后，Debug/Release x64 再次通过。
-- 版本条件验证：当前 `0.1.0-alpha.1` 在 Debug/Release 的 MSBuild 项中均包含 `Controls/WatermarkOverlay.xaml(.cs)` 且定义 `WATERMARK_ENABLED`。
+- 版本条件验证：当前 `0.1.0-alpha.2` 在 Debug/Release 的 MSBuild 项中均包含 `Controls/WatermarkOverlay.xaml(.cs)` 且定义 `WATERMARK_ENABLED`。
 - 稳定版验证：MSBuild 评估 `/p:Version=0.1.0` 时，Debug/Release 均移除水印的 `Page`/`Compile` 项且不定义 `WATERMARK_ENABLED`。
 - 预发布版本验证：`/p:Version=0.3.0-beta.3` 与 `/p:Version=1.2.0-rc.2` 均自动启用 `EnableWatermark`；`/p:EnableWatermark=true|false` 可覆盖版本判断。
-- 当前 `0.1.0-alpha.1` 的 Debug 与 Release Rebuild 后，两个输出程序集均包含 `WatermarkOverlay`/`MPlayer.Controls` 符号。
+- 当前 `0.1.0-alpha.2` 的 Debug 与 Release 构建后，两个输出程序集均包含 `WatermarkOverlay`/`MPlayer.Controls` 符号，输出目录均包含 `Controls\WatermarkOverlay.xbf`。
 - 当前 Release 可执行文件可启动并显示空状态。
 
 ### 18.2 音频播放
@@ -2002,13 +2099,13 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 ### 18.8 图标
 
 - 官方 `SymbolIcon` 播放、暂停、上一首、下一首、随机、循环、单曲循环、音量、静音均可显示。
-- 播放圆按钮和暂停双竖条居中。
+- 播放/暂停圆按钮改用 `SymbolThemeFontFamily` 的实心播放 `U+F5B0` / 暂停 `U+F8AE` 字形，白色图标与强调色圆按钮匹配，其余控制图标保持 `SymbolIcon`。
 - 单曲循环使用官方 `RepeatOne` 字形。
 
 ### 18.9 关于页与内嵌许可
 
-- 侧栏“关于”按钮能打开关于页。
-- 关于页显示 `版本 0.1.0-alpha.1 · 早期开发阶段` 与 `Copyright 2026 MRG0721`。
+- “设置 → 关于”入口能打开关于页，顶部返回按钮可回到设置。
+- 关于页显示 `版本 0.1.0-alpha.2 · 早期开发阶段` 与 `Copyright 2026 MRG0721`。
 - “开放源代码许可”页显示 17 个文档。
 - MPlayer 许可文档以 `Copyright 2026 MRG0721` 和 Apache-2.0 开头。
 - 选择 Windows App SDK 第三方声明时，334,621 字符的文本可从内嵌资源加载。
@@ -2017,7 +2114,7 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 
 ### 18.10 水印与 GitHub 外链
 
-- 水印拆为独立 `WatermarkOverlay` 后，Debug/Release x64 构建通过；当前预发布版 `0.1.0-alpha.1` 在两种配置下均包含水印，Release 可启动并保持响应。
+- 水印拆为独立 `WatermarkOverlay` 后，Debug/Release x64 构建通过；当前预发布版 `0.1.0-alpha.2` 在两种配置下均包含水印，Release 可启动并保持响应。
 - 稳定版 `0.1.0` 的 MSBuild 评估确认：无论 Debug 还是 Release 配置，都不编译水印且不定义 `WATERMARK_ENABLED`。
 - 水印使用主题资源且不拦截输入；窗口缩放时由控件自身重算覆盖范围，第一版视觉效果已确认。
 - UI Automation 确认关于页存在 `ViewOnGithubButton`，处于启用且可见状态。
@@ -2025,15 +2122,37 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 
 ### 18.11 自包含便携包
 
-- 使用 `scripts/Package-Portable.ps1` 为 `0.1.0-alpha.1` 生成自包含 win-x64 便携包。
-- 发布目录共 548 个文件、约 242.99 MB；压缩后 ZIP 约 96.60 MB。
-- ZIP 内含单一顶层目录 `MPlayer-0.1.0-alpha.1-win-x64/`，无 PDB、无 `MPlayerData`。
+- 使用 `scripts/Package-Portable.ps1` 为 `0.1.0-alpha.2` 生成自包含 win-x64 便携包。
+- 发布目录共 548 个文件、约 243.02 MB；压缩后 ZIP 约 93.81 MB。
+- ZIP 内含单一顶层目录 `MPlayer-0.1.0-alpha.2-win-x64/`，无 PDB、无 `MPlayerData`。
 - 已确认包含 `coreclr.dll`、`hostfxr.dll`、`hostpolicy.dll` 与 `.NET 11.0.1` 的 `includedFrameworks`。
 - 已确认包含 `App.xbf`、`MainWindow.xbf`、`Controls/WatermarkOverlay.xbf` 和 `MPlayer.pri`；缺少这些 WinUI 资源会导致启动时在 `Microsoft.UI.Xaml.dll` 崩溃。
 - 已确认包含 `README.md`、`LICENSE`、`NOTICE`，以及 14 份原始第三方许可/声明文本、第三方说明目录的 README 和校验清单；程序集包含 16 个嵌入许可资源。
 - 当前 alpha 发布包包含水印符号；稳定版本会按版本规则自动排除。
-- 将 ZIP 解压到临时目录后，`MPlayer.exe` 成功创建 `MPlayer` 主窗口、保持响应，应用事件日志无新增崩溃。
-- 同目录生成 `.sha256` 校验文件。
+- 将 ZIP 解压到临时目录后，`MPlayer.exe` 从解压目录成功创建真实 `MPlayer` 窗口、保持响应，关于页显示 `版本 0.1.0-alpha.2 · 早期开发阶段`。
+- 同目录生成 `.sha256` 校验文件；本次 ZIP 的 SHA-256 为 `b29464e14af4aec55003041a05ace36f1e0d9341c59a93cc47bcec2789fcc977`，与生成文件一致。
+
+### 18.12 GUI 转场动画
+
+- 本机 Windows 设置基准采集（屏幕 DPI 120，即 125%）：纵向转场从终态下方约 `175px / 140 DIP` 起滑，约 350ms；横向转场偏移约 `200px / 160 DIP`，约 400ms；位移曲线均符合 `ExponentialEase/EaseOut`、`Exponent≈10`，衰减时间常数分别约 34ms 与 40ms。
+- Windows 设置的进入页面在首次可见时已保持全不透明；淡出的是旧页。观测到的 150–330ms 起始等待随页面构建量变化，属于页面准备耗时，不作为 MPlayer 的固定延迟。
+- MPlayer 纵向实测：正在播放标题从起始偏移按约 33ms 时间常数快速减速，`dy` 依次收敛到 0，可见位移约在 230ms 内结束，完整 Storyboard 时长 350ms，方向向上。
+- MPlayer 横向实测：进入许可页首次采样保持 `dx=200px / 160 DIP` 起始偏移，随后 `X` 单调减小归位；返回关于页时 `X` 从负偏移单调增大归位，衰减时间常数约 40ms。
+- 许可列表切换沿用纵向 350ms 指数减速参数，仅右侧 `LicenseDocumentContent` 以 `Y +20 → 0` 上滑，容器与常驻列表不动。
+- 已验证页面切出后从 `PageHost.Children` 移除、仅挂载当前页面；音乐库、正在播放、设置、外观、关于与许可页反复往返及转场中断恢复均正常。
+- 第二次重复进入页面不再出现终态闪现；切出页面会显式停止 Storyboard 并移除可视化树，避免 `HoldEnd` 残留。
+- 已抓取 Windows 设置与 MPlayer 的转场中间帧和结束帧，裁切范围内无标题栏或播放栏串层；Debug/Release x64 均构建通过。
+
+### 18.13 设置与外观页
+
+- 侧栏原 `ThemeButton` 与 `AboutButton` 已移除，仅保留位于原“关于”位置的 `SettingsButton`。
+- UI Automation 实测：“设置”纵向滑入；设置 → 外观、设置 → 关于、外观/关于返回设置、关于 → 许可及许可返回关于的方向均为进入向左、返回向右。
+- 设置层级下 `LibraryNavItem.IsSelected=false`，且通过模板 `SelectionIndicator` 显式隐藏主菜单选中条；返回主页面后恢复。
+- 外观页“选择模式”为“跟随系统 / 深色 / 浅色”三项，实测切换为深色后窗口与标题栏同步切到深色主题。
+- “透明效果”开关跟随 `UISettings.AdvancedEffectsEnabled`；实测关闭后窗口切换为纯色背景，重启后保持关闭状态。
+- 主题色页提供 36 个从本机 Windows 11 设置“颜色”页逐项采样的预设颜色和“跟随系统”选项；实测选择“蓝色”后 Logo、导航指示、主按钮、播放按钮、滑块与开关全部变蓝，点击“跟随系统”后恢复系统绿色。
+- `StatusInfoBar` 的 Informational 背景已改为不透明主题底色；浅色与深色截图确认页面内容不会透过右下角提示框。
+- 重启验证 `themeMode=Dark`、`transparencyEnabled=false`、`accentColorHex=#0078D4` 可正确恢复；测试完成后已还原原始状态文件。
 
 ---
 
@@ -2057,6 +2176,8 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - 没有安装包、代码签名、自动更新。
 - 没有应用自定义 `.ico`，可执行文件仍使用默认 WinUI/系统图标外观。
 - 水印当前为固定 `testing` 文本和固定参数，尚未提供配置入口或开关。
+- “主题色”的 36 个预设色是 Windows build 26300 设置页的静态快照，不会随未来 Windows 版本新增预设自动扩展；手动覆盖只作用于 MPlayer，不修改 Windows 系统强调色。
+- “透明效果”开关只控制 MPlayer 自身 Mica/纯色背景，不能绕过 Windows 系统“透明效果”关闭状态。
 
 ### 19.2 播放边界
 
@@ -2176,12 +2297,13 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - 多次视觉迭代后，用户最终要求回退到自定义之前的版本。
 - 因此当前设计规范恢复为默认 `AutoSuggestBox`。
 
-### D-008：主题顺序固定为 System → Light → Dark
+### D-008：外观设置迁入“设置 → 外观”并使用显式选项
 
 原因：
 
-- 单一按钮即可完成三态切换。
-- 状态持久化后跨启动一致。
+- 原侧栏单按钮循环无法同时容纳透明效果和手动主题色。
+- “选择模式”下拉框明确列出“跟随系统 / 深色 / 浅色”，并持久化跨启动一致。
+- “设置”作为主层级选项卡，外观和关于作为其子页，层级结构更接近 Windows 设置。
 
 ### D-009：重启后暂停而不是自动续播
 
@@ -2211,6 +2333,49 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - Microsoft Windows App SDK NuGet 二进制带有微软自身的可分发代码条款。
 - Apache-2.0 不要求把微软二进制重新许可为 Apache-2.0，兼容性明显优于 GPL-2.0-only。
 - 项目需要清晰区分原创代码许可证与第三方组件许可证。
+
+### D-012：设置作为主层级，外观与关于作为其子页
+
+结论：
+
+- 侧栏底部只保留“设置”入口。
+- 模式、透明效果、主题色、关于、GitHub 外链和开放源代码许可统一从“设置”及其子页进入。
+- 主选项卡使用纵向上滑；设置 → 外观/关于、关于 → 许可使用向左滑入；返回使用向右滑入。
+
+原因：
+
+- 原单按钮“外观”循环无法承载透明效果和手动主题色。
+- 层级更接近 Windows 设置，退出路径也明确。
+- 主页面与子页面使用不同滑动方向，能表达层级关系。
+
+### D-013：外观设置显式化并允许手动接管强调色
+
+结论：
+
+- “选择模式”直接列出“跟随系统 / 深色 / 浅色”。
+- “透明效果”由 Windows `AdvancedEffectsEnabled` 门控，控制 MPlayer 的 Mica 与纯色背景切换。
+- “主题色”提供系统跟随和 36 个 Windows 11 预设颜色，选择后覆盖 MPlayer 进程内强调色画刷。
+- 右下角 `StatusInfoBar` 固定使用不透明主题背景，不使用 WinUI 默认半透明 Informational 画刷。
+
+原因：
+
+- 用户要求与 Windows 设置外观体系保持一致。
+- 手动主题色必须同时影响按钮、导航指示、开关和滑块，原地更新活跃主题画刷最直接。
+- 提示框位于内容之上，半透明背景会与页面文字和颜色叠加，降低可读性。
+
+### D-014：以 Windows 设置实测曲线作为强制动效基线
+
+结论：
+
+- 纵向主页面：`140 DIP / 350ms`；横向子页：`160 DIP / 400ms`；许可右栏：`20 DIP / 350ms`。
+- 统一使用 `ExponentialEase/EaseOut`、`Exponent=10`。
+- 进入内容保持全不透明、无固定起始延迟，切出页面立即停止 Storyboard 并卸载。
+
+原因：
+
+- 2026-12-24 对本机 Windows 11 build 26300 设置页逐帧采样拟合得到该曲线。
+- 旧 `40 DIP`、`280/220ms`、`180ms` 淡入、`CubicEase` 与 `100ms` 延迟会导致节奏偏慢或重复进入跳动。
+- 详细规则见 7.13 页面与许可内容转场，任何调整必须重新采样验证。
 
 ---
 
@@ -2305,6 +2470,19 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - 修复 unpackaged `Publish` 遗漏 `App.xbf`、`MainWindow.xbf`、`Controls\WatermarkOverlay.xbf` 和 `MPlayer.pri` 的问题；通过 `CopyWinUIResourcesToPublish` 统一补齐并在打包脚本中校验。
 - 验证 ZIP 解压后能实际创建 `MPlayer` 主窗口、保持响应，且应用事件日志无新增崩溃。
 
+### 阶段九：v0.1.0-alpha.2 界面与外观体系完善
+
+实现：
+
+- 播放/暂停圆按钮改用 `SymbolThemeFontFamily` 的实心白色字形 `F5B0/F8AE`，字号 16 并横向缩放 0.94，其余控制图标保持 `SymbolIcon`。
+- 以本机 Windows 11 设置逐帧采样结果为基线重做页面转场：纵向 140 DIP/350ms、横向 160 DIP/400ms、许可右栏 20 DIP/350ms、`ExponentialEase EaseOut Exponent=10`、全不透明进入且无固定延迟。
+- 页面切出立即停止 Storyboard、复位并只保留前台页面在 `PageHost.Children`；动画完成显式 `Stop()`，消除重复进入的 `HoldEnd` 跳动。
+- 新增“设置”主选项卡及独立“外观”“关于”子页，移除侧栏“外观”循环按钮与“关于”按钮。
+- 外观页新增模式选择、系统透明效果门控的 Mica/纯色切换，以及跟随系统 + 36 个 Windows 11 预设主题色。
+- 手动主题色通过更新活跃主题强调色画刷实时作用于全界面，并持久化 `themeMode`、`transparencyEnabled`、`accentColorHex`。
+- `StatusInfoBar` Informational 背景改为不透明主题底色，修复右下角弹窗透出页面内容的问题。
+- 版本确立为 `0.1.0-alpha.2`，关于页与文档同步；完成 Debug/Release x64 构建、自包含便携包 SHA-256 校验及解压启动验证。
+
 ---
 
 ## 22. 常见问题
@@ -2379,13 +2557,9 @@ playback-state.json
 
 `AppPaths` 会先探测 `%LocalAppData%\MPlayer` 是否可写。受限会话或只读安装目录下，它会回退到可执行文件旁 `MPlayerData`，再回退到临时目录。
 
-### Q13：为什么主题按钮切换顺序不是“浅色 → 深色”两项？
+### Q13：现在在哪里切换浅色、深色或跟随系统？
 
-当前明确设计为三态：
-
-```text
-跟随系统 → 浅色 → 深色 → 跟随系统
-```
+不再使用侧栏循环按钮。进入“设置 → 外观”，在“选择模式”下拉框中选择“跟随系统”、“深色”或“浅色”。同一页面还提供透明效果开关与 36 个 Windows 预设主题色。
 
 ### Q14：为什么搜索不会改变上一首/下一首顺序？
 
@@ -2395,6 +2569,26 @@ playback-state.json
 
 实际写入经过 350ms 节流，不是每个滑块值都立即落盘。
 
+### Q16：外观模式、透明效果和主题色在哪里设置？
+
+进入侧栏“设置 → 外观”。模式下拉框顺序是“跟随系统 / 深色 / 浅色”，透明效果为开关，“主题色”提供“跟随系统”和 36 个 Windows 11 预设色。
+
+### Q17：为什么“透明效果”开关会变灰并强制关闭？
+
+因为 Windows 系统“透明效果”当前未启用。MPlayer 不会绕过系统设置，会回退到不透明纯色背景；系统重新启用后开关恢复可用。
+
+### Q18：手动主题色会修改 Windows 系统强调色吗？
+
+不会。它只在 MPlayer 进程内覆盖当前主题的强调色画刷并持久化；选择“跟随系统”会恢复 Windows 当前强调色。
+
+### Q19：为什么页面切出后不是只隐藏，而是从 `PageHost.Children` 移除？
+
+移除页面会释放布局、渲染、命中测试和无障碍树，只保留当前前台页面。切出时同时显式 `Stop()` 旧 Storyboard，避免 `HoldEnd` 影响下次进入；再次进入时再挂载并播放转场。
+
+### Q20：为什么右下角信息提示框不再半透明？
+
+WinUI `InfoBar` 默认 Informational 背景自带 alpha，和页面内容叠加后影响可读性。现在将 `InfoBarInformationalSeverityBackgroundBrush` 在控件局部覆盖为 `SolidBackgroundFillColorBase`，浅色/深色都使用不透明主题底色。
+
 ---
 
 ## 23. 后续路线建议
@@ -2403,10 +2597,11 @@ playback-state.json
 
 ### 第一优先级：质量与结构
 
-- 把 `LibraryPage`、`NowPlayingPage`、`PlayerBar` 拆成独立 `UserControl`。
+- 把 `LibraryPage`、`NowPlayingPage`、`SettingsPage`、`AppearancePage`、`AboutPage`、`LicensesPage`、`PlayerBar` 拆成独立 `UserControl`，并明确生命周期/卸载边界。
 - 增加 `PlayerViewModel` 自动化测试或纯逻辑 `QueueController`。
 - 为 `PlayerViewModel` 引入显式接口和可注入播放后端。
 - 为 `library.json` / `playback-state.json` 增加 schema version。
+- 为 `AccentColorPalette` 解析、状态持久化、透明效果门控及页面转场方向补充自动化测试/帧采样回归。
 - 增加首次启动、空库、长标题、损坏文件、缺失文件测试矩阵。
 
 ### 第二优先级：元数据与封面
@@ -2415,6 +2610,7 @@ playback-state.json
 - 若需要更可靠的跨格式内嵌封面，再评估 TagLibSharp。
 - 决定是否读取目录封面或 Windows Shell 缩略图回退。
 - 大曲库场景改为仅加载可见项封面。
+- 定期复核 Windows 设置主题色板，必要时更新 36 色静态快照。
 
 ### 第三优先级：桌面体验
 
@@ -2546,6 +2742,10 @@ THIRD-PARTY-NOTICES/*.txt（不含 SHA256SUMS.txt）
 |---|---|
 | 改布局/视觉 | `src/MPlayer.App/MainWindow.xaml` |
 | 改 UI 事件/窗口行为 | `src/MPlayer.App/MainWindow.xaml.cs` |
+| 改页面/许可转场 | `src/MPlayer.App/MainWindow.xaml.cs` 另见 7.13 页面与许可内容转场 |
+| 改主题色预设/颜色解析 | `src/MPlayer.App/Models/AccentColorOption.cs` |
+| 改外观模式/透明效果/强调色 | `MainWindow.xaml(.cs)` + `PlayerViewModel.cs` + `AppPlaybackState.cs` |
+| 改右下角 InfoBar 样式 | `src/MPlayer.App/MainWindow.xaml` |
 | 改水印叠加层 | `src/MPlayer.App/Controls/WatermarkOverlay.xaml(.cs)` |
 | 改队列/播放规则 | `src/MPlayer.App/ViewModels/PlayerViewModel.cs` |
 | 改 MediaPlayer 封装 | `src/MPlayer.App/Services/PlaybackService.cs` |
@@ -2574,8 +2774,12 @@ THIRD-PARTY-NOTICES/*.txt（不含 SHA256SUMS.txt）
 - [ ] 不产生封面缓存文件。
 - [ ] 浅色、深色、跟随系统及标题栏正常。
 - [ ] 窄宽度和矮高度布局正常。
-- [ ] 控制按钮仍是官方 `SymbolIcon`。
+- [ ] 播放/暂停圆按钮仍为实心 `FontIcon`（`F5B0/F8AE`），其余控制按钮保持官方 `SymbolIcon`。
 - [ ] 搜索框保持当前标准 `AutoSuggestBox`。
+- [ ] “设置”为主选项卡，“设置 → 外观/关于”层级与方向正确；设置层级侧栏无残留选中条。
+- [ ] “设置 → 外观”的模式三项、系统透明效果门控、跟随系统与 36 个预设主题色均正常，并能跨重启恢复。
+- [ ] 页面转场符合 7.13 页面与许可内容转场 提及的 350/400ms、140/160 DIP、`ExponentialEase Exponent=10`、无淡入/无延迟规则，切出页面从 `PageHost.Children` 卸载。
+- [ ] 修改或调整后的右下角 Informational 提示框保持不透明主题背景。
 - [ ] 当前预发布版本（alpha/beta/rc）在 Debug 与 Release 构建中均包含并显示水印，且不拦截界面操作。
 - [ ] 稳定版本在 Debug 与 Release 构建中均不包含 `WatermarkOverlay` 类型与 XAML 编译产物，启动后不显示水印。
 - [ ] `/p:EnableWatermark=true|false` 能够覆盖基于版本的自动判断。
