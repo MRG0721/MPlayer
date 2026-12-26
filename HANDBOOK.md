@@ -1,7 +1,7 @@
 # MPlayer 项目手册
 
 > 文档基准日期：2026-12-26
-> 适用版本：`0.1.0-alpha.3`（早期开发阶段）
+> 适用版本：`0.1.0-alpha.4`（早期开发阶段）
 
 本文档是 MPlayer 的全量工程手册，记录当前代码的真实行为、架构、数据格式、构建方式、设计决策、验证记录、已知限制和维护方法。`README.md` 是快速入口，本手册是项目的事实基线。
 
@@ -163,7 +163,7 @@ AlbumTitle: 文件扩展名，例如 FLAC
 ### 2.8 关于与开放源代码许可
 
 - 侧栏底部“设置”页提供“关于”和“外观”两个入口。
-- 关于页显示应用图标、名称、`版本 0.1.0-alpha.3 · 早期开发阶段`、`Copyright 2026 MRG0721` 和 Apache-2.0 范围。
+- 关于页显示应用图标、名称、`版本 0.1.0-alpha.4 · 早期开发阶段`、`Copyright 2026 MRG0721` 和 Apache-2.0 范围。
 - 关于页顶部提供返回设置按钮。
 - “开放源代码许可”入口打开应用内许可页。
 - “在 Github 上查看”入口使用系统默认浏览器打开 `https://github.com/MRG0721/MPlayer`，URL 不显示在界面上。
@@ -227,7 +227,7 @@ AlbumTitle: 文件扩展名，例如 FLAC
 <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
 <RootNamespace>MPlayer</RootNamespace>
 <AssemblyName>MPlayer</AssemblyName>
-<Version>0.1.0-alpha.3</Version>
+<Version>0.1.0-alpha.4</Version>
 <InformationalVersion>$(Version)</InformationalVersion>
 <Platforms>x64</Platforms>
 <PlatformTarget>x64</PlatformTarget>
@@ -246,7 +246,7 @@ AlbumTitle: 文件扩展名，例如 FLAC
 
 - `NuGetAudit=false` 是为了在受限网络环境中避免还原时持续访问 NuGet 漏洞源。
 - `<InformationalVersion>` 直接引用 `$(Version)`，因此关于页显示版本与预发布水印判断保持一致；`AssemblyVersion`/`FileVersion` 仍按发布策略单独维护。
-- `EnableWatermark` 未由外部指定时，根据 `Version` 是否包含 `-` 自动计算：`0.1.0-alpha.3`、`0.3.0-beta.3`、`1.2.0-rc.2` 启用，`0.1.0`、`0.2.0` 等稳定版本禁用。
+- `EnableWatermark` 未由外部指定时，根据 `Version` 是否包含 `-` 自动计算：`0.1.0-alpha.4`、`0.3.0-beta.3`、`1.2.0-rc.2` 启用，`0.1.0`、`0.2.0` 等稳定版本禁用。
 - 可在命令行用 `/p:EnableWatermark=true` 强制启用，或用 `/p:EnableWatermark=false` 强制禁用；这类覆盖仅限本地诊断，正式稳定版不得强制启用。
 - 仅 `EnableWatermark=true` 时定义 `WATERMARK_ENABLED`，并保留 `Controls/WatermarkOverlay.xaml(.cs)` 的 `Page`/`Compile` 项；禁用时会移除这两个构建项。
 - 项目没有显式 `Microsoft.Web.WebView2` 包引用；输出目录中的 `WebView2Loader.dll` 是 Windows App SDK/WinUI 依赖链的传递产物，应用当前不使用 WebView。
@@ -256,7 +256,7 @@ AlbumTitle: 文件扩展名，例如 FLAC
 
 ## 4. 仓库结构
 
-当前 24 个源码文件（其中水印组件的 2 个文件仅在 `EnableWatermark=true` 时参与编译）：
+当前 23 个源码文件（其中水印组件的 2 个文件仅在 `EnableWatermark=true` 时参与编译）：
 
 ```text
 MPlayer/
@@ -289,7 +289,6 @@ MPlayer/
       │  ├─ LibraryModels.cs
       │  └─ TrackItem.cs
       ├─ Services/
-      │  ├─ AppDataMigration.cs
       │  ├─ AppLog.cs
       │  ├─ AppPaths.cs
       │  ├─ CoverCacheService.cs
@@ -319,7 +318,6 @@ MPlayer/
 | `PlaybackStateService.cs` | 66 | 缓存播放状态 `cache/playback-states.json` 读写 |
 | `PreferencesService.cs` | 66 | 用户偏好 `userdata/config/autoexec.json` 读写 |
 | `CoverCacheService.cs` | 118 | `cache/covers/<TrackID>` 封面缓存校验与原始缩略图写入 |
-| `AppDataMigration.cs` | 261 | 旧版根目录数据向新目录结构的迁移与拆分 |
 | `AppPaths.cs` | 78 | 数据目录探测、回退、`cache`/`userdata` 路径与目录创建 |
 | `AppLog.cs` | 48 | 轻量文本日志，写入 `cache/mplayer.log` |
 | `TrackItem.cs` | 106 | 列表项、时长文本、内存封面属性 |
@@ -328,7 +326,7 @@ MPlayer/
 | `AppPreferences.cs` | 30 | 用户偏好设置模型与音量滚轮步长默认/范围常量 |
 | `AccentColorOption.cs` | 164 | 36 个 Windows 预设主题色、颜色解析与选择通知 |
 | `LibraryModels.cs` | 38 | 音乐库持久化模型 |
-| `App.xaml(.cs)` | 41 | WinUI 应用入口、数据迁移/日志初始化与控件资源 |
+| `App.xaml(.cs)` | 40 | WinUI 应用入口、日志初始化与控件资源 |
 
 生成目录 `bin/`、`obj/`、`.vs/`、`.dotnet-cli/` 和便携数据 `MPlayerData/` 已在 `.gitignore` 中忽略。
 
@@ -338,8 +336,6 @@ MPlayer/
 
 ```text
 App
-├─ AppDataMigration
-│  └─ 旧版根目录数据迁移
 ├─ AppLog
 │  └─ cache/mplayer.log
 └─ MainWindow (XAML + code-behind)
@@ -384,7 +380,6 @@ App
 - `PlaybackStateService`：只负责 `cache/playback-states.json`。
 - `PreferencesService`：只负责 `userdata/config/autoexec.json`。
 - `CoverCacheService`：只负责 `cache/covers/` 中原始封面缓存的路径安全、读取检查与持久化。
-- `AppDataMigration`：只负责旧版根目录数据向新目录布局的一次性迁移。
 - `AppPaths` / `AppLog`：基础设施、目录树创建与 `cache/mplayer.log`。
 
 ### 5.2 当前数据绑定方式
@@ -409,10 +404,9 @@ App
 
 `App.OnLaunched`：
 
-1. 调用 `AppDataMigration.MigrateLegacyFiles()`，把旧版根目录文件迁移到新结构。
-2. 调用 `AppLog.EnsureLogFile()`，确保 `cache/mplayer.log` 存在。
-3. 创建 `MainWindow`。
-4. 调用 `Activate()`。
+1. 调用 `AppLog.EnsureLogFile()`，确保 `cache/mplayer.log` 存在。
+2. 创建 `MainWindow`。
+3. 调用 `Activate()`。
 
 `MainWindow` 构造函数：
 
@@ -770,7 +764,7 @@ PaneFooter：
 
 - 作为设置子页，顶部提供返回设置按钮。
 - 72×72 应用图标。
-- MPlayer、产品说明、`0.1.0-alpha.3` 信息版本和早期开发阶段标识。
+- MPlayer、产品说明、`0.1.0-alpha.4` 信息版本和早期开发阶段标识。
 - 卡片显示 `Copyright 2026 MRG0721` 与“源代码的原创部分采用 Apache License 2.0 许可”。
 - `OpenSourceLicensesButton` 打开应用内许可页。
 - `ViewOnGithubButton` 位于许可入口下方，显示“在 Github 上查看”，点击后使用默认浏览器打开项目仓库，不在界面展示 URL。
@@ -1595,23 +1589,20 @@ SystemBackdrop = new MicaBackdrop
 
 日志文件位置为 `cache/mplayer.log`，启动时确保存在；格式和错误处理见第 14 节。
 
-### 13.7 旧版根目录迁移
+### 13.7 旧版根目录布局兼容性
 
-`App.OnLaunched` 在服务加载和创建新日志文件前调用 `AppDataMigration.MigrateLegacyFiles()`，对旧版根目录文件执行尽力而为的一次性迁移：
+`0.1.0-alpha.4` 已移除旧版根目录布局的迁移兼容：
 
-| 旧文件 | 新位置/处理 |
-|---|---|
-| `{DataDirectory}/library.json` | 目标缺失时移动到 `userdata/playlists/library.json`；目标已存在且可解析时删除旧文件，否则保留旧文件 |
-| `{DataDirectory}/playback-state.json` | 解析旧 `LegacyPlaybackState`；`currentTrackId`/`positionSeconds` 写入 `cache/playback-states.json`，其余设置写入 `userdata/config/autoexec.json`；两个目标都已就绪后删除旧文件 |
-| `{DataDirectory}/mplayer.log` | 目标缺失时移动到 `cache/mplayer.log`；目标已存在时通过临时文件合并旧日志后删除旧文件 |
-
-迁移只在目标缺失时创建新文件，不覆盖已有的有效新文件；任何一步失败都会保留旧文件，不阻止应用启动。之后缺失的目录或文件由正常启动流程静默重建。
+- 不再读取或迁移数据根目录下的 `library.json`、`playback-state.json`、`mplayer.log`。
+- 运行时服务只使用 `userdata/playlists/library.json`、`cache/playback-states.json`、`userdata/config/autoexec.json` 和 `cache/mplayer.log`。
+- 若根目录仍残留旧版文件，它们不会被读取、改写或删除；缺少新结构文件时，启动流程会静默创建默认新文件。
+- 从 alpha.2 等旧布局升级时，需要先使用 alpha.3 完成迁移，或手动将数据放入新结构并完成拆分为正确位置。
 
 ### 13.8 兼容性
 
 - 反序列化默认忽略未知 JSON 字段。
 - 旧版本遗留的 `root.hostName` 之类字段不会影响当前模型。
-- 旧版根目录 `playback-state.json` 只通过 `AppDataMigration` 的兼容 DTO 读取，运行时服务不再直接读取该路径。
+- 旧版根目录布局与合并式 `playback-state.json` 不再被读取或迁移。
 - 当前没有显式 schema version 字段。
 - 删除或重命名字段时需要评估旧文件的兼容处理。
 
@@ -1681,7 +1672,6 @@ SystemBackdrop = new MicaBackdrop
 | `cache/playback-states.json` 损坏 | 记录错误，使用默认播放状态 |
 | `userdata/config/autoexec.json` 损坏 | 记录错误，使用默认偏好 |
 | 状态/偏好保存失败 | 记录错误，播放继续 |
-| 旧版迁移失败 | 保留旧文件，不阻止启动 |
 | 音源文件消失 | 启动恢复时从库中移除 |
 | 媒体格式不支持 | `MediaFailed` → InfoBar Error |
 | 封面缓存无法解码 | 记录日志，回退到系统缩略图流程；成功时覆盖写入有效缓存 |
@@ -1816,9 +1806,6 @@ SystemBackdrop = new MicaBackdrop
   - `TryGetExistingPath(string trackId, out string path)`
   - `SaveThumbnailAsync(string trackId, StorageItemThumbnail thumbnail, CancellationToken cancellationToken)`
   - 负责 TrackID 路径安全校验、空文件判断以及原始缩略图字节的临时文件写入和原子替换；不删除旧缓存。
-- `AppDataMigration`
-  - `MigrateLegacyFiles()`
-  - 仅负责旧版根目录 `library.json`、`playback-state.json`、`mplayer.log` 的一次性迁移。
 - `AppPaths`
   - `DataDirectory`
   - `CacheDirectory` / `CoversDirectory`
@@ -1992,7 +1979,7 @@ artifacts/
 5. 校验 `MPlayer.exe`、核心运行时文件、`App.xbf`、`MainWindow.xbf`、`MPlayer.pri`（预发布版还包含 `Controls\WatermarkOverlay.xbf`）、`includedFrameworks` 及对应版本的 .NET Runtime 许可证/第三方声明。
 6. 以单一顶层目录压缩 ZIP，并生成 LF 换行的 SHA-256 校验文件。
 
-`artifacts/` 已被 `.gitignore` 忽略，不提交到仓库。水印仍由 `Version` 自动决定：当前 `0.1.0-alpha.3` 的便携 Release 包包含水印，正式版不包含。
+`artifacts/` 已被 `.gitignore` 忽略，不提交到仓库。水印仍由 `Version` 自动决定：当前 `0.1.0-alpha.4` 为预发布版本，构建/发布时自动包含水印；正式稳定版不包含。
 
 ---
 
@@ -2059,7 +2046,6 @@ artifacts/
 - `PlaybackStateService.cs`
 - `PreferencesService.cs`
 - `CoverCacheService.cs`
-- `AppDataMigration.cs`
 - `AppPaths.cs`
 
 建议：
@@ -2068,7 +2054,7 @@ artifacts/
 - 避免修改已有字段含义。
 - 播放状态缓存与用户偏好必须分别写入 `cache/playback-states.json` 和 `userdata/config/autoexec.json`，不得跨文件混写。
 - 需要变更时增加版本字段和迁移逻辑。
-- 用真实旧版数据文件做迁移与反序列化验证。
+- 用当前数据结构做缺少字段、损坏 JSON 与默认值回退验证；旧版根目录布局不再支持自动迁移。
 
 ### 17.5 调试数据目录
 
@@ -2164,7 +2150,7 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 可以在 Debug 输出目录下的 `MPlayerData` 写入测试数据：
 
 - 新布局：`userdata\playlists\library.json`、`userdata\config\autoexec.json`、`cache\playback-states.json`、`cache\covers\<TrackID>`。
-- 旧布局迁移测试：数据根目录下的 `library.json`、`playback-state.json`、`mplayer.log`。
+- 验证旧版根目录 `library.json`、`playback-state.json`、`mplayer.log` 不会被读取或迁移。
 
 测试完后应删除 `MPlayerData`，避免影响下一次验证。Release 输出目录和便携包在交付前应保持无 `MPlayerData`、`cache` 或 `userdata`。
 
@@ -2178,12 +2164,12 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 
 - Debug x64：多次无警告通过。
 - Release x64：最终版本无警告通过。
-- 当前 `0.1.0-alpha.3` 的 Debug x64 与 Release x64 构建均通过。
+- 当前 `0.1.0-alpha.4` 的 Debug x64 与 Release x64 构建均通过。
 - 加入独立水印控件与 GitHub 外链入口后，Debug/Release x64 再次通过。
-- 版本条件验证：当前 `0.1.0-alpha.3` 在 Debug/Release 的 MSBuild 项中均包含 `Controls/WatermarkOverlay.xaml(.cs)` 且定义 `WATERMARK_ENABLED`。
+- 版本条件验证：当前 `0.1.0-alpha.4` 在 Debug/Release 的 MSBuild 项中均包含 `Controls/WatermarkOverlay.xaml(.cs)` 且定义 `WATERMARK_ENABLED`。
 - 稳定版验证：MSBuild 评估 `/p:Version=0.1.0` 时，Debug/Release 均移除水印的 `Page`/`Compile` 项且不定义 `WATERMARK_ENABLED`。
 - 预发布版本验证：`/p:Version=0.3.0-beta.3` 与 `/p:Version=1.2.0-rc.2` 均自动启用 `EnableWatermark`；`/p:EnableWatermark=true|false` 可覆盖版本判断。
-- 当前 `0.1.0-alpha.3` 的 Debug 与 Release 构建后，两个输出程序集均包含 `WatermarkOverlay`/`MPlayer.Controls` 符号，输出目录均包含 `Controls\WatermarkOverlay.xbf`。
+- 当前 `0.1.0-alpha.4` 的 Debug 与 Release 构建后，两个输出程序集均包含 `WatermarkOverlay`/`MPlayer.Controls` 符号，输出目录均包含 `Controls\WatermarkOverlay.xbf`。
 - 当前 Release 可执行文件可启动并显示空状态。
 
 ### 18.2 音频播放
@@ -2265,7 +2251,7 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 ### 18.9 关于页与内嵌许可
 
 - “设置 → 关于”入口能打开关于页，顶部返回按钮可回到设置。
-- 关于页显示 `版本 0.1.0-alpha.3 · 早期开发阶段` 与 `Copyright 2026 MRG0721`。
+- 关于页显示 `版本 0.1.0-alpha.4 · 早期开发阶段` 与 `Copyright 2026 MRG0721`。
 - “开放源代码许可”页显示 17 个文档。
 - MPlayer 许可文档以 `Copyright 2026 MRG0721` 和 Apache-2.0 开头。
 - 选择 Windows App SDK 第三方声明时，334,621 字符的文本可从内嵌资源加载。
@@ -2274,13 +2260,13 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 
 ### 18.10 水印与 GitHub 外链
 
-- 水印拆为独立 `WatermarkOverlay` 后，Debug/Release x64 构建通过；当前预发布版 `0.1.0-alpha.3` 在两种配置下均包含水印，Release 可启动并保持响应。
+- 水印拆为独立 `WatermarkOverlay` 后，Debug/Release x64 构建通过；当前预发布版 `0.1.0-alpha.4` 在两种配置下均包含水印，Release 可启动并保持响应。
 - 稳定版 `0.1.0` 的 MSBuild 评估确认：无论 Debug 还是 Release 配置，都不编译水印且不定义 `WATERMARK_ENABLED`。
 - 水印使用主题资源且不拦截输入；窗口缩放时由控件自身重算覆盖范围，第一版视觉效果已确认。
 - UI Automation 确认关于页存在 `ViewOnGithubButton`，处于启用且可见状态。
 - URL 未出现在界面文本中；自动验证未实际拉起浏览器，发布前需手动点击确认默认浏览器打开目标仓库。
 
-### 18.11 自包含便携包
+### 18.11 自包含便携包（0.1.0-alpha.3）
 
 - 本次使用 `dotnet publish`（Release、win-x64、`SelfContained=true`）重新生成 `0.1.0-alpha.3` 自包含发布目录并压缩为便携 ZIP；`scripts/Package-Portable.ps1` 继续用于后续自动化打包。
 - 发布目录共 548 个文件、约 243.00 MB（254,803,956 字节）；压缩后 ZIP 约 93.81 MB（98,366,938 字节）。
@@ -2334,6 +2320,14 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - 修复：启动阶段的 `QueueCoverLoads` / `SelectTrackAsync` / `MediaOpened` 使用 `allowShellFallback=false`，只读取 `cache/covers/`；新导入或用户主动选择/切歌仍保留原 Shell 回退、3 路并发与缓存写入流程。
 - 夹具验证：预置缓存封面在启动时正常记录 `Loaded cached cover`；无缓存曲目在启动阶段不调用 Shell、不创建缓存文件。Debug/Release x64 构建通过。
 
+### 18.16 移除旧版数据迁移兼容（0.1.0-alpha.4）
+
+- `AppDataMigration.cs` 与 `App.OnLaunched` 中的迁移调用已删除；运行时只读写 `cache/` 与 `userdata/`。
+- Debug x64、Release x64 构建通过；`0.1.0-alpha.4` 继续满足预发布水印条件。
+- UI Automation 确认关于页显示 `版本 0.1.0-alpha.4 · 早期开发阶段`。
+- 旧版兼容移除测试：在数据根目录准备旧版 `library.json`、`playback-state.json`、`mplayer.log` 后启动应用；三个旧文件内容哈希保持不变，未被读取、改写或删除。
+- 同一测试中，新结构自动创建并写入默认空库、默认播放状态和默认偏好（含 `volumeWheelStepPercent: 2`）；`cache/mplayer.log` 为空文件，证明旧日志未被迁移。
+
 ---
 
 ## 19. 已知限制与技术债
@@ -2374,7 +2368,7 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - 特殊添加顺序下可能因 Root 不同出现重复曲目。
 - `LibraryService.SaveState()` 本身不捕获所有 I/O 异常；虽然数据目录会先做可写探测，磁盘写失败仍可能向上抛出。
 - 清空后所有 RootId 和曲目 ID 会重新生成。
-- 旧版迁移为尽力而为；目标冲突、JSON 损坏或 I/O 失败时旧文件会保留，不进行无限重试。
+- 不兼容旧版根目录布局；根目录残留的旧文件不会被读取、迁移或删除。
 - 封面缓存文件与 TrackID 绑定；移除曲目、清空音乐库或在同一路径替换内嵌封面后，旧缓存当前可能继续保留/命中。
 
 ### 19.4 封面边界
@@ -2575,7 +2569,7 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - `userdata/config/` 固定存放用户偏好 `autoexec.json`。
 - `userdata/playlists/` 固定存放音乐库及未来歌单数据，当前为 `library.json`。
 - 原 `playback-state.json` 拆分为 `cache/playback-states.json`（曲目与位置）和 `userdata/config/autoexec.json`（用户设置）。
-- 首次启动自动创建目录和默认文件，缺失时静默重建；旧版根目录文件由 `AppDataMigration` 尽力迁移。
+- 首次启动自动创建目录和默认文件，缺失时静默重建；`0.1.0-alpha.4` 起不再兼容旧版根目录布局。
 
 原因：
 
@@ -2621,6 +2615,19 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 
 - 静音点击只改变字形，可避免任何按钮按下缩放或背景/画面变化。
 - 自定义无状态模板可确保按钮视觉只由字形切换决定，同时保留按钮的点击、滚轮和自动化行为。
+
+### D-019：0.1.0-alpha.4 移除旧版根目录迁移兼容
+
+结论：
+
+- 删除 `AppDataMigration` 服务及其在 `App.OnLaunched` 中的调用。
+- 运行时只读写 `cache/` 与 `userdata/` 新结构，不读取、迁移或删除根目录残留的 `library.json`、`playback-state.json`、`mplayer.log`。
+- 新结构文件缺失时继续由对应服务创建默认内容。
+
+原因：
+
+- alpha.3 已建立并发布结构化数据布局，迁移层只用于 alpha.2 的一次性升级，继续保留会增加无效分支和长期维护成本。
+- alpha.4 以当前结构为唯一运行时格式；旧版用户需先使用 alpha.3 迁移或手动将数据放入新结构。
 
 ---
 
@@ -2744,6 +2751,16 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - 静音按钮使用无视觉状态模板，单击只切换 `Volume`/`Mute` 字形，不改变背景、边框、缩放或其他画面；滚轮音量调节保持不变。
 - 同步更新 `HANDBOOK.md`、`README.md`、Debug/Release 构建、便携包与解压启动验证。
 
+### 阶段十一：v0.1.0-alpha.4 移除旧版数据迁移兼容
+
+实现：
+
+- 版本推进为 `0.1.0-alpha.4`，继续按预发布规则启用 `testing` 水印。
+- 删除 `src/MPlayer.App/Services/AppDataMigration.cs` 及 `App.OnLaunched` 中的旧数据迁移调用。
+- 运行时只使用 `cache/` 与 `userdata/` 新布局；根目录残留的旧版 `library.json`、`playback-state.json`、`mplayer.log` 不再被读取或迁移。
+- 新结构文件缺失时继续静默创建默认内容。
+- 同步更新 `README.md`、`HANDBOOK.md` 与本地文档。
+
 ---
 
 ## 22. 常见问题
@@ -2812,7 +2829,7 @@ userdata\config\autoexec.json
 userdata\playlists\library.json
 ```
 
-需要彻底重置时可直接删除整个应用数据根目录（含 `cache` 与 `userdata`）。如果处于受限环境，数据目录可能在可执行文件旁的 `MPlayerData`，而不是 `%LocalAppData%\MPlayer`。旧版根目录数据会在启动时自动迁移到新结构。
+需要彻底重置时可直接删除整个应用数据根目录（含 `cache` 与 `userdata`）。如果处于受限环境，数据目录可能在可执行文件旁的 `MPlayerData`，而不是 `%LocalAppData%\MPlayer`。`0.1.0-alpha.4` 起不再读取或迁移旧版根目录文件；从 alpha.2 升级时需先经过 alpha.3 迁移或手动放入新结构。
 
 不要删除或移动源音乐文件来达到“重置应用”的目的。
 
@@ -3039,7 +3056,7 @@ THIRD-PARTY-NOTICES/*.txt（不含 SHA256SUMS.txt）
 | 改用户偏好字段 | `AppPreferences.cs` + `PreferencesService.cs` |
 | 改音量滚轮步长/接口 | `AppPreferences.cs` + `PreferencesService.cs` + `PlayerViewModel.cs` + `MainWindow.xaml.cs` |
 | 改列表项 | `TrackItem.cs` |
-| 改数据目录策略/旧版迁移 | `AppPaths.cs` + `AppDataMigration.cs` |
+| 改数据目录策略 | `AppPaths.cs` |
 | 改构建选项 | `MPlayer.App.csproj` |
 | 制作自包含便携 ZIP | `scripts/Package-Portable.ps1` |
 
@@ -3052,7 +3069,7 @@ THIRD-PARTY-NOTICES/*.txt（不含 SHA256SUMS.txt）
 - [ ] Release 输出目录没有测试用 `MPlayerData`、`cache` 或 `userdata`。
 - [ ] 首次启动自动创建 `cache/`、`cache/covers/`、`userdata/config/`、`userdata/playlists/` 以及默认日志和三个 JSON 文件。
 - [ ] 删除任一目录或文件后重启可静默重建。
-- [ ] 旧版根目录 `library.json`、`playback-state.json`、`mplayer.log` 能迁移并拆分到新位置。
+- [ ] 旧版根目录 `library.json`、`playback-state.json`、`mplayer.log` 不会被读取、迁移或删除。
 - [ ] `cache/playback-states.json` 仅保存曲目与位置；`userdata/config/autoexec.json` 仅保存用户设置。
 - [ ] 空音乐库首启正常。
 - [ ] 添加文件/文件夹/拖放正常。

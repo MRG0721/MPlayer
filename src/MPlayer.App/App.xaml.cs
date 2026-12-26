@@ -17,7 +17,6 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        AppDataMigration.MigrateLegacyFiles();
         AppLog.EnsureLogFile();
         MainWindow = new MainWindow();
         MainWindow.Activate();
