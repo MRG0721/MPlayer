@@ -2351,6 +2351,16 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - 旧版兼容移除测试：在数据根目录准备旧版 `library.json`、`playback-state.json`、`mplayer.log` 后启动应用；三个旧文件内容哈希保持不变，未被读取、改写或删除。
 - 同一测试中，新结构自动创建并写入默认空库、默认播放状态和默认偏好（含 `volumeWheelStepPercent: 2`）；`cache/mplayer.log` 为空文件，证明旧日志未被迁移。
 
+### 18.17 代码风格与模型文件拆分（0.1.0-alpha.4）
+
+- 根目录新增 `.editorconfig`，统一 C# 与通用文本格式：文件范围命名空间、大括号、using 排序、空行、私有字段 `_camelCase`、常量和公开成员 PascalCase 等。
+- 原先混合多个类型的模型文件拆分为单类型文件：
+  - `LibraryModels.cs` 拆为 `LibraryState.cs`、`LibraryRoot.cs`、`TrackEntry.cs`、`TrackData.cs`。
+  - `AppPlaybackState.cs` 中的共享枚举和提示记录拆为 `AppThemeMode.cs`、`RepeatMode.cs`、`UserNotification.cs`。
+  - `AccentColorPalette` 从 `AccentColorOption.cs` 拆为独立的 `AccentColorPalette.cs`。
+- 窗口和服务类中的私有静态字段统一为 `_camelCase` 命名。
+- 本项不改变界面、持久化格式、播放规则或用户可见行为；Debug x64 与 Release x64 构建通过。
+
 ---
 
 ## 19. 已知限制与技术债
@@ -2652,6 +2662,21 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - alpha.3 已建立并发布结构化数据布局，迁移层只用于 alpha.2 的一次性升级，继续保留会增加无效分支和长期维护成本。
 - alpha.4 以当前结构为唯一运行时格式；旧版用户需先使用 alpha.3 迁移或手动将数据放入新结构。
 
+### D-020：统一代码风格并按单一类型拆分模型
+
+结论：
+
+- 根目录 `.editorconfig` 作为 C# 和通用文本的格式与命名基线。
+- 模型目录按一个文件一个主要类型组织；纯曲目数据、持久化模型和共享枚举不再与无关类型混放。
+- 私有静态字段统一使用 `_camelCase`，常量与公开成员继续使用 PascalCase。
+- 该整理不改变运行时行为、JSON 字段和用户界面。
+
+原因：
+
+- 统一规则可以让新增代码、页面拆分和后续重构保持一致的格式与命名。
+- 单类型文件能明确职责边界，降低大型模型文件的阅读和合并成本。
+- 将曲目、枚举和持久化数据保持为独立类型，为后续独立播放引擎及底层后端替换保留清晰边界。
+
 ---
 
 ## 21. 演进历史
@@ -2783,6 +2808,15 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - 运行时只使用 `cache/` 与 `userdata/` 新布局；根目录残留的旧版 `library.json`、`playback-state.json`、`mplayer.log` 不再被读取或迁移。
 - 新结构文件缺失时继续静默创建默认内容。
 - 同步更新 `README.md`、`HANDBOOK.md` 与本地文档。
+
+### 阶段十二：v0.1.0-alpha.4 代码规范化与模型拆分
+
+实现：
+
+- 根目录新增 `.editorconfig`，统一 C# 命名、命名空间、括号、using 排序和文本格式。
+- 原先混合多个类型的 `LibraryModels.cs`、`AppPlaybackState.cs` 和 `AccentColorOption.cs` 拆为单类型文件。
+- 窗口、持久化、许可和日志等类中的私有静态字段统一为 `_camelCase`。
+- 源码结构、模型职责与验证记录同步到本手册；不改变用户可见行为和数据格式。
 
 ---
 
@@ -3064,6 +3098,8 @@ THIRD-PARTY-NOTICES/*.txt（不含 SHA256SUMS.txt）
 
 | 需求 | 首选文件 |
 |---|---|
+| 改全局代码风格 | `.editorconfig` |
+| 改模型类型定义 | `src/MPlayer.App/Models/*.cs` |
 | 改布局/视觉 | `src/MPlayer.App/MainWindow.xaml` |
 | 改 UI 事件/窗口行为 | `src/MPlayer.App/MainWindow.xaml.cs` |
 | 改页面/许可转场 | `src/MPlayer.App/MainWindow.xaml.cs` 另见 7.13 页面与许可内容转场 |
