@@ -1,6 +1,8 @@
 // Copyright 2026 MRG0721
 // SPDX-License-Identifier: Apache-2.0
 
+using MPlayer.Engine;
+
 namespace MPlayer.Models;
 
 public sealed class AppPreferences

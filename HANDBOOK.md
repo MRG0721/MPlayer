@@ -1,7 +1,7 @@
 # MPlayer 项目手册
 
 > 文档基准日期：2026-12-26
-> 适用版本：`0.1.0-alpha.8`（早期开发阶段）
+> 适用版本：`0.1.0-alpha.9`（早期开发阶段）
 
 本文档是 MPlayer 的全量工程手册，记录当前代码的真实行为、架构、数据格式、构建方式、设计决策、验证记录、已知限制和维护方法。`README.md` 是快速入口，本手册是项目的事实基线。
 
@@ -163,7 +163,7 @@ AlbumTitle: 文件扩展名，例如 FLAC
 ### 2.8 关于与开放源代码许可
 
 - 侧栏底部“设置”页提供“关于”和“外观”两个入口。
-- 关于页显示应用图标、名称、`版本 0.1.0-alpha.8 · 早期开发阶段`、`Copyright 2026 MRG0721` 和 Apache-2.0 范围。
+- 关于页显示应用图标、名称、`版本 0.1.0-alpha.9 · 早期开发阶段`、`Copyright 2026 MRG0721` 和 Apache-2.0 范围。
 - 关于页顶部提供返回设置按钮。
 - “开放源代码许可”入口打开应用内许可页。
 - “在 Github 上查看”入口使用系统默认浏览器打开 `https://github.com/MRG0721/MPlayer`，URL 不显示在界面上。
@@ -203,6 +203,7 @@ AlbumTitle: 文件扩展名，例如 FLAC
 | Windows SDK Build Tools | `10.0.28000.3231` |
 | MSIX 工具 | 关闭，`EnableMsixTooling=false` |
 | 音频引擎 | `Windows.Media.Playback.MediaPlayer` |
+| 独立播放引擎 | `MPlayer.Engine`，纯 C# `net11.0` 类库 |
 | 状态存储 | `System.Text.Json` |
 | 封面读取 | Windows 音乐缩略图接口 |
 | 第三方标签解析库 | 当前没有 |
@@ -227,7 +228,7 @@ AlbumTitle: 文件扩展名，例如 FLAC
 <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
 <RootNamespace>MPlayer</RootNamespace>
 <AssemblyName>MPlayer</AssemblyName>
-<Version>0.1.0-alpha.8</Version>
+<Version>0.1.0-alpha.9</Version>
 <InformationalVersion>$(Version)</InformationalVersion>
 <Platforms>x64</Platforms>
 <PlatformTarget>x64</PlatformTarget>
@@ -246,7 +247,7 @@ AlbumTitle: 文件扩展名，例如 FLAC
 
 - `NuGetAudit=false` 是为了在受限网络环境中避免还原时持续访问 NuGet 漏洞源。
 - `<InformationalVersion>` 直接引用 `$(Version)`，因此关于页显示版本与预发布水印判断保持一致；`AssemblyVersion`/`FileVersion` 仍按发布策略单独维护。
-- `EnableWatermark` 未由外部指定时，根据 `Version` 是否包含 `-` 自动计算：`0.1.0-alpha.8`、`0.3.0-beta.3`、`1.2.0-rc.2` 启用，`0.1.0`、`0.2.0` 等稳定版本禁用。
+- `EnableWatermark` 未由外部指定时，根据 `Version` 是否包含 `-` 自动计算：`0.1.0-alpha.9`、`0.3.0-beta.3`、`1.2.0-rc.2` 启用，`0.1.0`、`0.2.0` 等稳定版本禁用。
 - 可在命令行用 `/p:EnableWatermark=true` 强制启用，或用 `/p:EnableWatermark=false` 强制禁用；这类覆盖仅限本地诊断，正式稳定版不得强制启用。
 - 仅 `EnableWatermark=true` 时定义 `WATERMARK_ENABLED`，并保留 `Controls/WatermarkOverlay.xaml(.cs)` 的 `Page`/`Compile` 项；禁用时会移除这两个构建项。
 - 项目没有显式 `Microsoft.Web.WebView2` 包引用；输出目录中的 `WebView2Loader.dll` 是 Windows App SDK/WinUI 依赖链的传递产物，应用当前不使用 WebView。
@@ -256,7 +257,7 @@ AlbumTitle: 文件扩展名，例如 FLAC
 
 ## 4. 仓库结构
 
-当前 45 个源码文件（其中水印组件的 2 个文件仅在 `EnableWatermark=true` 时参与编译）：
+当前 50 个源码文件（其中水印组件的 2 个文件仅在 `EnableWatermark=true` 时参与编译）：
 
 ```text
 MPlayer/
@@ -272,65 +273,78 @@ MPlayer/
 ├─ scripts/
 │  └─ Package-Portable.ps1
 └─ src/
-   └─ MPlayer.App/
-      ├─ MPlayer.App.csproj
-      ├─ app.manifest
-      ├─ App.xaml
-      ├─ App.xaml.cs
-      ├─ MainWindow.xaml
-      ├─ MainWindow.xaml.cs
-      ├─ Controls/
-      │  ├─ PlayerBar.xaml
-      │  ├─ PlayerBar.xaml.cs
-      │  ├─ WatermarkOverlay.xaml
-      │  └─ WatermarkOverlay.xaml.cs
-      ├─ Models/
-      │  ├─ AccentColorOption.cs
-      │  ├─ AccentColorPalette.cs
-      │  ├─ AppPlaybackState.cs
-      │  ├─ AppPreferences.cs
-      │  ├─ AppThemeMode.cs
-      │  ├─ LicenseDocument.cs
-      │  ├─ LibraryRoot.cs
-      │  ├─ LibraryState.cs
-      │  ├─ RepeatMode.cs
-      │  ├─ TrackData.cs
-      │  ├─ TrackEntry.cs
-      │  ├─ TrackItem.cs
-      │  └─ UserNotification.cs
-      ├─ Resources/
-      │  └─ ControlStyles.xaml
-      ├─ Services/
-      │  ├─ AppLog.cs
-      │  ├─ AppPaths.cs
-      │  ├─ CoverCacheService.cs
-      │  ├─ LibraryService.cs
-      │  ├─ LicenseRegistry.cs
-      │  ├─ PlaybackService.cs
-      │  ├─ PlaybackStateService.cs
-      │  └─ PreferencesService.cs
-      ├─ ViewModels/
-      │  └─ PlayerViewModel.cs
-      └─ Views/
-         ├─ AboutPage.xaml
-         ├─ AboutPage.xaml.cs
-         ├─ AppearancePage.xaml
-         ├─ AppearancePage.xaml.cs
-         ├─ LibraryPage.xaml
-         ├─ LibraryPage.xaml.cs
-         ├─ LicensesPage.xaml
-         ├─ LicensesPage.xaml.cs
-         ├─ NowPlayingPage.xaml
-         ├─ NowPlayingPage.xaml.cs
-         ├─ SettingsPage.xaml
-         └─ SettingsPage.xaml.cs
+   ├─ MPlayer.App/
+   │  ├─ MPlayer.App.csproj
+   │  ├─ app.manifest
+   │  ├─ App.xaml
+   │  ├─ App.xaml.cs
+   │  ├─ MainWindow.xaml
+   │  ├─ MainWindow.xaml.cs
+   │  ├─ Controls/
+   │  │  ├─ PlayerBar.xaml
+   │  │  ├─ PlayerBar.xaml.cs
+   │  │  ├─ WatermarkOverlay.xaml
+   │  │  └─ WatermarkOverlay.xaml.cs
+   │  ├─ Models/
+   │  │  ├─ AccentColorOption.cs
+   │  │  ├─ AccentColorPalette.cs
+   │  │  ├─ AppPlaybackState.cs
+   │  │  ├─ AppPreferences.cs
+   │  │  ├─ AppThemeMode.cs
+   │  │  ├─ LicenseDocument.cs
+   │  │  ├─ LibraryRoot.cs
+   │  │  ├─ LibraryState.cs
+   │  │  ├─ TrackEntry.cs
+   │  │  ├─ TrackItem.cs
+   │  │  └─ UserNotification.cs
+   │  ├─ Resources/
+   │  │  └─ ControlStyles.xaml
+   │  ├─ Services/
+   │  │  ├─ AppLog.cs
+   │  │  ├─ AppPaths.cs
+   │  │  ├─ CoverCacheService.cs
+   │  │  ├─ LibraryService.cs
+   │  │  ├─ LicenseRegistry.cs
+   │  │  ├─ PlaybackService.cs
+   │  │  ├─ PlaybackStateService.cs
+   │  │  └─ PreferencesService.cs
+   │  ├─ ViewModels/
+   │  │  └─ PlayerViewModel.cs
+   │  └─ Views/
+   │     ├─ AboutPage.xaml
+   │     ├─ AboutPage.xaml.cs
+   │     ├─ AppearancePage.xaml
+   │     ├─ AppearancePage.xaml.cs
+   │     ├─ LibraryPage.xaml
+   │     ├─ LibraryPage.xaml.cs
+   │     ├─ LicensesPage.xaml
+   │     ├─ LicensesPage.xaml.cs
+   │     ├─ NowPlayingPage.xaml
+   │     ├─ NowPlayingPage.xaml.cs
+   │     ├─ SettingsPage.xaml
+   │     └─ SettingsPage.xaml.cs
+   └─ MPlayer.Engine/
+      ├─ MPlayer.Engine.csproj
+      ├─ IPlaybackBackend.cs
+      ├─ PlaybackBackendState.cs
+      ├─ PlaybackEngine.cs
+      ├─ PlaybackSelectionResult.cs
+      ├─ RepeatMode.cs
+      └─ TrackData.cs
 ```
 
 当前源码规模（不含生成目录）：
 
 | 文件 | 行数 | 职责 |
 |---|---:|---|
-| `MPlayer.App.csproj` | 95 | 目标框架、版本、依赖、水印条件、许可资源与发布资源规则 |
+| `MPlayer.App.csproj` | 99 | 目标框架、版本、依赖、引擎项目引用、水印条件、许可资源与发布资源规则 |
+| `MPlayer.Engine.csproj` | 24 | 纯 C# `net11.0` x64 播放引擎类库 |
+| `IPlaybackBackend.cs` | 45 | 平台无关播放后端抽象 |
+| `PlaybackBackendState.cs` | 11 | 后端播放状态枚举 |
+| `PlaybackEngine.cs` | 671 | 队列、随机/循环、切歌、加载竞态、播放状态与后端协调 |
+| `PlaybackSelectionResult.cs` | 13 | 曲目选择结果枚举 |
+| `RepeatMode.cs` | 11 | 引擎循环模式枚举 |
+| `TrackData.cs` | 13 | 引擎运行时曲目数据模型 |
 | `app.manifest` | 21 | PerMonitorV2 DPI 与长路径感知 |
 | `MainWindow.xaml` | 217 | 主窗口壳层、导航/页面宿主、拖放覆盖层、InfoBar 与导航按钮样式 |
 | `MainWindow.xaml.cs` | 1168 | 选择器、拖放、响应式布局、主题/透明/强调色应用、页面导航和转场、独立控件事件协调、条件水印挂载 |
@@ -351,28 +365,26 @@ MPlayer/
 | `NowPlayingPage.xaml.cs` | 62 | 当前曲目内容同步与紧凑高度布局 |
 | `SettingsPage.xaml` | 117 | 独立设置主页布局与外观/关于入口 |
 | `SettingsPage.xaml.cs` | 29 | 设置页导航请求事件 |
-| `PlayerViewModel.cs` | 1238 | 播放状态机、队列、切歌、规则、封面缓存调度、主题/透明/主题色状态、滚轮步长、双文件持久化协调 |
-| `LibraryService.cs` | 409 | 文件扫描、音乐库去重、路径安全、`userdata/playlists/library.json` |
+| `PlayerViewModel.cs` | 835 | 音乐库/封面/主题/偏好协调，委托 `PlaybackEngine`，双文件持久化 |
+| `LibraryService.cs` | 410 | 文件扫描、音乐库去重、路径安全、`userdata/playlists/library.json` |
 | `LicenseRegistry.cs` | 147 | 17 个许可文档注册、资源读取和文本缓存 |
-| `PlaybackService.cs` | 149 | `MediaPlayer` 事件和 SMTC 封装 |
+| `PlaybackService.cs` | 185 | `IPlaybackBackend` 的 Windows `MediaPlayer`/SMTC 适配，UI 线程事件派发 |
 | `PlaybackStateService.cs` | 66 | 缓存播放状态 `cache/playback-states.json` 读写 |
 | `PreferencesService.cs` | 66 | 用户偏好 `userdata/config/autoexec.json` 读写 |
 | `CoverCacheService.cs` | 118 | `cache/covers/<TrackID>` 封面缓存校验与原始缩略图写入 |
 | `AppPaths.cs` | 78 | 数据目录探测、回退、`cache`/`userdata` 路径与目录创建 |
 | `AppLog.cs` | 48 | 轻量文本日志，写入 `cache/mplayer.log` |
-| `TrackItem.cs` | 117 | 列表项、首字母、时长文本、内存封面属性 |
+| `TrackItem.cs` | 121 | 列表项、`TrackData` 引用、首字母、时长文本、内存封面属性 |
 | `LicenseDocument.cs` | 15 | 许可文档注册模型 |
 | `AppPlaybackState.cs` | 11 | 缓存播放状态模型（当前曲目、位置） |
-| `AppPreferences.cs` | 30 | 用户偏好设置模型与音量滚轮步长默认/范围常量 |
+| `AppPreferences.cs` | 32 | 用户偏好设置模型与音量滚轮步长默认/范围常量 |
 | `AppThemeMode.cs` | 11 | 外观模式枚举 |
-| `RepeatMode.cs` | 11 | 循环模式枚举 |
 | `UserNotification.cs` | 6 | 用户提示消息模型 |
 | `AccentColorOption.cs` | 66 | 单个主题色选项、色块和选择通知 |
 | `AccentColorPalette.cs` | 104 | 36 个 Windows 预设主题色与颜色解析/规范化 |
 | `LibraryState.cs` | 11 | 音乐库根状态容器 |
 | `LibraryRoot.cs` | 11 | 音乐库目录根模型 |
 | `TrackEntry.cs` | 15 | 音乐库持久化曲目条目 |
-| `TrackData.cs` | 13 | 运行时曲目数据模型 |
 | `App.xaml(.cs)` | 41 | WinUI 应用入口、日志初始化、共享资源合并与控件资源 |
 
 生成目录 `bin/`、`obj/`、`.vs/`、`.dotnet-cli/` 和便携数据 `MPlayerData/` 已在 `.gitignore` 中忽略。
@@ -401,9 +413,12 @@ App
    ├─ FileOpenPicker / FolderPicker / Drag & Drop
    └─ PlayerViewModel
       ├─ ObservableCollection<TrackItem>
-      ├─ 播放状态、模式、进度、主题
-      ├─ PlaybackService
-      │  └─ Windows MediaPlayer + SMTC
+      ├─ 主题、透明度、强调色与界面投影
+      ├─ PlaybackEngine（MPlayer.Engine，纯 C#）
+      │  ├─ 队列、当前曲目、循环/随机、加载竞态与播放状态
+      │  └─ IPlaybackBackend
+      │     └─ PlaybackService（App 侧 Windows 适配器）
+      │        └─ Windows MediaPlayer + SMTC
       ├─ LibraryService
       │  └─ userdata/playlists/library.json
       ├─ PlaybackStateService
@@ -430,8 +445,9 @@ App
 - `Views/NowPlayingPage`：独立正在播放页 `UserControl`，负责当前曲目信息、封面回退和紧凑高度布局。
 - `Controls/PlayerBar`：独立底部播放栏 `UserControl`，负责播放控制显示、进度/音量滑块和音量滚轮计算，通过事件请求播放、切歌、定位、音量和静音操作。
 - `WatermarkOverlay`：独立水印组件，自包含样式、排布与尺寸响应；仅在 `EnableWatermark=true` 时参与编译，不读写播放器状态，也不拦截输入。
-- `PlayerViewModel`：播放器业务状态、队列和状态机。
-- `PlaybackService`：只封装 `MediaPlayer`。
+- `MPlayer.Engine`：独立纯 C# `net11.0` 类库，不引用 WinUI、WinRT 或 App 服务；负责队列、循环/随机、加载竞态、播放状态机、定位与 `IPlaybackBackend` 契约。
+- `PlayerViewModel`：音乐库、封面、主题/透明/强调色与偏好协调层；把 `PlaybackEngine` 事件转换为 UI 状态，并负责双文件持久化。
+- `PlaybackService`：`IPlaybackBackend` 的 Windows 适配器，封装 `MediaPlayer`/SMTC，并将平台事件派发回 UI 线程。
 - `LibraryService`：只负责文件集合和曲目引用。
 - `PlaybackStateService`：只负责 `cache/playback-states.json`。
 - `PreferencesService`：只负责 `userdata/config/autoexec.json`。
@@ -447,7 +463,7 @@ App
 - `MainWindow` 通过 `LibraryPage.SetItemsSource(ViewModel.FilteredTracks)` 将 `ObservableCollection<TrackItem>` 提供给独立音乐库页。
 - `TrackItem` 实现 `INotifyPropertyChanged`，用于 `DurationText` 和 `CoverImage`。
 - `AppearancePage` 内部的 `AccentColorItemsControl.ItemsSource` 绑定 36 个 `AccentColorOption`；该模型实现 `INotifyPropertyChanged`，用于更新选中环与对勾可见性。
-- `PlayerViewModel` 通过 `StateChanged`、`LibraryChanged`、`Notification` 事件通知窗口。
+- `PlayerViewModel` 订阅 `PlaybackEngine` 的状态、进度、打开、失败和保存检查点事件，再通过 `StateChanged`、`LibraryChanged`、`Notification` 通知窗口。
 - `MainWindow.UpdateLibraryLayout()` 委托 `LibraryPage.UpdateState`，`UpdateUiState()` 委托 `LibraryPage.UpdateSelection`、`NowPlayingPage.UpdateState` 和 `PlayerBar.UpdateState`，`UpdateAppearancePage()` 委托 `AppearancePage.UpdateState`。
 
 这种模式代码量较小、行为直观；所有页面、正在播放页、底部播放栏和水印均已拆为独立控件，`MainWindow` 只保留窗口壳层、导航、拖放、InfoBar 和事件协调。
@@ -520,10 +536,9 @@ App
 1. 取消订阅 `UISettings` 事件并停止正在运行的页面/许可 Storyboard。
 2. 调用 `ViewModel.SaveState()`，分别写入 `cache/playback-states.json` 与 `userdata/config/autoexec.json`。
 3. 调用 `ViewModel.Dispose()`：
-   - 增加加载版本号。
    - 取消封面任务。
    - 再保存一次两个状态文件。
-   - 释放 `MediaPlayer`。
+   - 释放 `PlaybackEngine`，由其失效加载版本并释放 Windows 后端 `MediaPlayer`。
 
 常规暂停、位置变化和关闭窗口会写入播放状态缓存；循环、随机、音量、静音、音量滚轮步长、外观、透明效果与主题色变化只写入用户偏好文件。新切到的曲目会在后续位置更新、暂停或关闭时落盘。
 
@@ -824,7 +839,7 @@ PaneFooter：
 - 实现于 `src/MPlayer.App/Views/AboutPage.xaml(.cs)`，是独立 `UserControl`。
 - 作为设置子页，顶部提供返回设置按钮。
 - 72×72 应用图标。
-- MPlayer、产品说明、`0.1.0-alpha.8` 信息版本和早期开发阶段标识。
+- MPlayer、产品说明、`0.1.0-alpha.9` 信息版本和早期开发阶段标识。
 - 卡片显示 `Copyright 2026 MRG0721` 与“源代码的原创部分采用 Apache License 2.0 许可”。
 - `OpenSourceLicensesButton` 打开应用内许可页。
 - `ViewOnGithubButton` 位于许可入口下方，显示“在 Github 上查看”，点击后使用默认浏览器打开项目仓库，不在界面展示 URL。
@@ -1048,7 +1063,7 @@ ViewModel.ApplySearch(sender.Text);
 
 ### 9.1 PlaybackService
 
-内部只持有一个 `MediaPlayer`：
+`MPlayer.Engine.PlaybackEngine` 负责平台无关的队列和播放状态机；`MPlayer.App.Services.PlaybackService` 实现 `IPlaybackBackend`，是 Windows 适配层。它内部只持有一个 `MediaPlayer`：
 
 ```csharp
 _player = new MediaPlayer
@@ -1068,11 +1083,11 @@ _player = new MediaPlayer
 - `CommandManager.NextReceived`
 - `CommandManager.PreviousReceived`
 
-系统下一首/上一首事件会把 `Handled=true`，再转发给 ViewModel 的队列逻辑。
+`PlaybackService` 将平台状态映射为 `PlaybackBackendState`，并把媒体事件派发回 UI 线程；系统下一首/上一首事件会设置 `Handled=true` 后转发给 `PlaybackEngine`。
 
 ### 9.2 加载新曲目
 
-`SelectTrackAsync` 使用版本号防止异步竞态：
+`PlaybackEngine.SelectTrackAsync` 使用版本号防止异步竞态：
 
 - `_loadVersion`：每次发起新加载递增。
 - `_sourceVersion`：真正设置媒体源时的版本。
@@ -1084,8 +1099,8 @@ _player = new MediaPlayer
 2. 设置新当前曲目。
 3. 记录 `_pendingAutoplay` 与 `_pendingSeek`。
 4. 状态标记 `_isBusy=true`。
-5. 异步调用 `StorageFile.GetFileFromPathAsync`。
-6. 版本仍有效时调用 `MediaPlayer.Source = MediaSource.CreateFromStorageFile(file)`。
+5. 调用 `IPlaybackBackend.SetSourceAsync(filePath)`；Windows 适配器异步解析 `StorageFile` 并设置 `MediaPlayer.Source`。
+6. 版本仍有效时记录 `_sourceVersion`。
 7. `MediaOpened` 后：
    - 校验版本和曲目 ID。
    - 记录 `_sourceTrackId`。
@@ -1099,13 +1114,13 @@ _player = new MediaPlayer
 
 ### 9.3 播放状态
 
-`PlaybackService.PlaybackState == MediaPlaybackState.Playing` 才视为“正在播放”。
+后端 `PlaybackState == PlaybackBackendState.Playing` 时，`PlaybackEngine.IsPlaying` 才为真。
 
 状态变化时：
 
-- 更新 `_isPlaying`。
-- 更新系统媒体状态。
-- 暂停时保存状态。
+- 更新引擎 `_isPlaying`。
+- 通过后端更新系统媒体状态。
+- 引擎发出 `PlayingChanged(false)` 时由 ViewModel 保存状态。
 - 触发 UI 更新。
 
 ### 9.4 总时长
@@ -1117,7 +1132,7 @@ _player = new MediaPlayer
 
 ### 9.5 结束行为
 
-`MediaEnded`：
+`PlaybackEngine` 收到后端 `MediaEnded` 后：
 
 - 单曲循环：
   - 位置归零。
@@ -1131,7 +1146,7 @@ _player = new MediaPlayer
 
 ### 9.6 顺序和循环
 
-当前索引来自完整 `_tracks`：
+当前索引来自引擎完整队列 `_tracks`：
 
 ```text
 target = currentIndex + direction
@@ -1148,7 +1163,7 @@ target = currentIndex + direction
 候选集合：
 
 ```text
-所有不是当前曲目，且不在 shuffleHistory 中的曲目
+所有不是当前曲目，且不在引擎 `_shuffleHistory` 中的曲目
 ```
 
 候选用完时：
@@ -1160,7 +1175,7 @@ target = currentIndex + direction
 
 ### 9.8 位置保存频率
 
-- 播放中位置变化：最多每 5 秒写一次 `cache/playback-states.json`。
+- 引擎位置更新：ViewModel 最多每 5 秒写一次 `cache/playback-states.json`。
 - 拖动进度：最多每 350ms 写一次 `cache/playback-states.json`。
 - 暂停、同一曲目重选/跳转、关闭窗口：立即保存播放状态。
 - 模式、随机、音量、静音、音量滚轮步长、外观、透明效果与主题色变化：立即写入 `userdata/config/autoexec.json`。
@@ -1170,7 +1185,7 @@ target = currentIndex + direction
 
 ### 9.9 系统媒体控制
 
-`UpdateMetadata`：
+`PlaybackService.UpdateMetadata` 由 `PlaybackEngine` 在媒体打开后调用：
 
 ```csharp
 controls.IsEnabled = true;
@@ -1787,25 +1802,25 @@ SystemBackdrop = new MicaBackdrop
 | `AddScannedFolderAsync(...)` | 添加预扫描文件夹 |
 | `RemoveTrackAsync(id)` | 移除单曲 |
 | `ClearLibrary()` | 清空库 |
-| `SelectTrackAsync(track, autoplay, startAt, allowShellFallback)` | 选择/打开曲目；`allowShellFallback` 控制缓存未命中时是否允许调用 Shell 缩略图 |
-| `TogglePlayPauseAsync()` | 播放/暂停 |
-| `PlayAllAsync()` | 从第一首播放 |
-| `NextAsync(bool)` | 下一首 |
-| `PreviousAsync()` | 上一首或回到开头 |
-| `SeekToFraction(double)` | 按 0～1 定位 |
-| `SeekBy(TimeSpan)` | 相对定位 |
-| `SetVolume(double)` | 设置音量并解除静音 |
+| `SelectTrackAsync(track, autoplay, startAt, allowShellFallback)` | 触发封面检查并委托 `PlaybackEngine` 打开曲目 |
+| `TogglePlayPauseAsync()` | 委托引擎播放/暂停 |
+| `PlayAllAsync()` | 委托引擎从第一首播放 |
+| `NextAsync(bool)` | 委托引擎下一首，并按需显示队列结束提示 |
+| `PreviousAsync()` | 委托引擎上一首或回到开头 |
+| `SeekToFraction(double)` | 委托引擎按 0～1 定位并处理状态落盘 |
+| `SeekBy(TimeSpan)` | 委托引擎相对定位并保存状态 |
+| `SetVolume(double)` | 委托引擎设置音量并保存偏好 |
 | `SetVolumeWheelStepPercent(double)` | 设置并保存滚轮步长（后续设置 UI 的预留接口） |
-| `ToggleMute()` | 切换静音 |
-| `ToggleShuffle()` | 切换随机 |
-| `CycleRepeatMode()` | 切换循环 |
+| `ToggleMute()` | 委托引擎切换静音并保存偏好 |
+| `ToggleShuffle()` | 委托引擎切换随机并保存偏好 |
+| `CycleRepeatMode()` | 委托引擎切换循环并保存偏好 |
 | `SetThemeMode(mode)` | 设置外观 |
 | `SetTransparencyEnabled(bool)` | 设置透明效果偏好 |
 | `SetAccentColor(string?)` | 设置手动主题色或恢复跟随系统 |
 | `SavePlaybackState()` | 写 `cache/playback-states.json` |
 | `SavePreferences()` | 写 `userdata/config/autoexec.json` |
 | `SaveState()` | 依次保存播放状态与用户偏好 |
-| `Dispose()` | 取消封面任务、保存状态并释放 MediaPlayer |
+| `Dispose()` | 取消封面任务、保存状态并释放 `PlaybackEngine` |
 
 事件：
 
@@ -1815,33 +1830,22 @@ SystemBackdrop = new MicaBackdrop
 | `LibraryChanged` | 曲目集合或过滤结果变化 |
 | `Notification` | 需要 InfoBar 轻量通知 |
 
-### 15.2 `PlaybackService`
+### 15.2 `PlaybackEngine` 与 `PlaybackService`
 
-事件：
+`MPlayer.Engine.PlaybackEngine`（纯 C#，`src/MPlayer.Engine/PlaybackEngine.cs`）：
 
-- `MediaOpened`
-- `MediaEnded`
-- `MediaFailed`
-- `PlaybackStateChanged`
-- `PositionChanged`
-- `DurationChanged`
-- `NextRequested`
-- `PreviousRequested`
+- 持有完整播放队列、当前 `TrackData`、随机历史和重复模式。
+- 处理异步加载版本、待定位/待自动播放、媒体打开/结束/失败、时长/进度和播放状态机。
+- 通过 `IPlaybackBackend` 调用平台后端，并对外发送 `StateChanged`、`StateSaveRequested`、`PlayingChanged`、`PositionUpdated`、`TrackOpened`、`DurationUpdated`、`OpenFailed` 和 `PlaybackFailed`。
+- 不引用 WinUI、WinRT、`StorageFile`、`MediaPlayer`、App 服务或持久化实现。
 
-方法/属性：
+`MPlayer.App.Services.PlaybackService`（实现 `IPlaybackBackend`）：
 
-- `PlaybackState`
-- `Position`
-- `Duration`
-- `Volume`
-- `IsMuted`
-- `SetSource(StorageFile)`
-- `ClearSource()`
-- `Play()`
-- `Pause()`
-- `UpdateMetadata(TrackItem)`
-- `UpdateTransportStatus(bool)`
-- `Dispose()`
+- 封装 `MediaPlayer` 与 SMTC。
+- 将 `PlaybackBackendState`、媒体事件、位置和时长派发回 UI 线程。
+- 实现 `SetSourceAsync(string)`、`TrySetPosition(TimeSpan)`、`ClearSource()`、`Play()`、`Pause()`、`UpdateMetadata(TrackData)`、`UpdateTransportStatus(bool)` 和 `Dispose()`。
+
+该边界允许后续用 C++/FFmpeg 后端实现同一 `IPlaybackBackend` 契约，而 UI 与 `PlayerViewModel` 不需要直接引用底层播放器类型。
 
 ### 15.3 `LibraryService`
 
@@ -1882,7 +1886,7 @@ SystemBackdrop = new MicaBackdrop
 
 ### 15.5 模型
 
-`TrackData`：
+`TrackData`（`MPlayer.Engine`）：
 
 ```csharp
 record TrackData(
@@ -1921,7 +1925,7 @@ record UserNotification(string Message, bool IsError = false)
 `AppPlaybackState`：
 
 - 仅保存 `CurrentTrackId`（默认 `null`）和 `PositionSeconds`（默认 `0`）。
-- 共享枚举 `RepeatMode`、`AppThemeMode` 和提示模型 `UserNotification` 分别定义在独立文件中。
+- `RepeatMode` 定义在 `MPlayer.Engine`；`AppThemeMode` 和 `UserNotification` 定义在 App 模型中。
 
 `AppPreferences`：
 
@@ -2043,10 +2047,10 @@ artifacts/
 2. 执行 .NET 与 Windows App SDK 双重自包含发布，并通过 csproj 的 `CopyWinUIResourcesToPublish` 目标补齐发布流程遗漏的项目 XBF/PRI 资源；XBF 按相对目录复制，当前覆盖根目录、`Controls/`、`Resources/` 和 `Views/`。
 3. 删除所有 `.pdb` 和可能出现的 `MPlayerData/`。
 4. 复制 `README.md` 到发布目录，并保留 `LICENSE`、`NOTICE`、`THIRD-PARTY-NOTICES/`。
-5. 校验 `MPlayer.exe`、核心运行时文件、`App.xbf`、`MainWindow.xbf`、`Controls\PlayerBar.xbf`、`Resources\ControlStyles.xbf`、`Views\AboutPage.xbf`、`Views\AppearancePage.xbf`、`Views\LibraryPage.xbf`、`Views\LicensesPage.xbf`、`Views\NowPlayingPage.xbf`、`Views\SettingsPage.xbf`、`MPlayer.pri`（预发布版还包含 `Controls\WatermarkOverlay.xbf`）、`includedFrameworks` 及对应版本的 .NET Runtime 许可证/第三方声明。
+5. 校验 `MPlayer.exe`、`MPlayer.dll`、`MPlayer.Engine.dll`、核心运行时文件、`App.xbf`、`MainWindow.xbf`、`Controls\PlayerBar.xbf`、`Resources\ControlStyles.xbf`、`Views\AboutPage.xbf`、`Views\AppearancePage.xbf`、`Views\LibraryPage.xbf`、`Views\LicensesPage.xbf`、`Views\NowPlayingPage.xbf`、`Views\SettingsPage.xbf`、`MPlayer.pri`（预发布版还包含 `Controls\WatermarkOverlay.xbf`）、`includedFrameworks` 及对应版本的 .NET Runtime 许可证/第三方声明。
 6. 以单一顶层目录压缩 ZIP，并生成 LF 换行的 SHA-256 校验文件。
 
-`artifacts/` 已被 `.gitignore` 忽略，不提交到仓库。水印仍由 `Version` 自动决定：当前 `0.1.0-alpha.8` 为预发布版本，构建/发布时自动包含水印；正式稳定版不包含。
+`artifacts/` 已被 `.gitignore` 忽略，不提交到仓库。水印仍由 `Version` 自动决定：当前 `0.1.0-alpha.9` 为预发布版本，构建/发布时自动包含水印；正式稳定版不包含。
 
 ---
 
@@ -2085,13 +2089,15 @@ artifacts/
 
 重点文件：
 
-- `PlaybackService.cs`：底层 `MediaPlayer` 事件。
-- `PlayerViewModel.cs`：队列和状态机。
+- `src/MPlayer.Engine/PlaybackEngine.cs`：队列、随机/循环、切歌、加载竞态和播放状态机。
+- `src/MPlayer.Engine/IPlaybackBackend.cs`：平台无关后端契约与状态枚举。
+- `Services/PlaybackService.cs`：Windows `MediaPlayer`/SMTC 适配与 UI 线程事件派发。
+- `ViewModels/PlayerViewModel.cs`：触发播放操作、转发引擎事件、协调持久化与封面。
 - `Controls/PlayerBar.xaml(.cs)`：播放/切歌/随机/循环/静音/定位/音量控件与事件。
 - `Views/NowPlayingPage.xaml(.cs)`：当前曲目和封面的正在播放展示。
 - `MainWindow.xaml.cs`：接收 `PlayerBar` 事件并调用 `PlayerViewModel`。
 
-不要同时维护两套播放状态源。当前唯一业务状态源是 `PlayerViewModel`。
+不要同时维护两套播放状态源。当前唯一播放业务状态源是 `PlaybackEngine`；`PlayerViewModel` 负责 UI 投影与应用服务协调。
 
 ### 17.3 增加支持格式
 
@@ -2117,7 +2123,7 @@ artifacts/
 - `LibraryState.cs`
 - `LibraryRoot.cs`
 - `TrackEntry.cs`
-- `TrackData.cs`
+- `src/MPlayer.Engine/TrackData.cs`
 - `AppPlaybackState.cs`
 - `AppPreferences.cs`
 - `PlayerViewModel.cs`
@@ -2243,12 +2249,12 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 
 - Debug x64：多次无警告通过。
 - Release x64：最终版本无警告通过。
-- 当前 `0.1.0-alpha.8` 的 Debug x64 与 Release x64 构建均通过。
+- 当前 `0.1.0-alpha.9` 的 Debug x64 与 Release x64 构建均通过。
 - 加入独立水印控件与 GitHub 外链入口后，Debug/Release x64 再次通过。
-- 版本条件验证：当前 `0.1.0-alpha.8` 在 Debug/Release 的 MSBuild 项中均包含 `Controls/WatermarkOverlay.xaml(.cs)` 且定义 `WATERMARK_ENABLED`。
+- 版本条件验证：当前 `0.1.0-alpha.9` 在 Debug/Release 的 MSBuild 项中均包含 `Controls/WatermarkOverlay.xaml(.cs)` 且定义 `WATERMARK_ENABLED`。
 - 稳定版验证：MSBuild 评估 `/p:Version=0.1.0` 时，Debug/Release 均移除水印的 `Page`/`Compile` 项且不定义 `WATERMARK_ENABLED`。
 - 预发布版本验证：`/p:Version=0.3.0-beta.3` 与 `/p:Version=1.2.0-rc.2` 均自动启用 `EnableWatermark`；`/p:EnableWatermark=true|false` 可覆盖版本判断。
-- 当前 `0.1.0-alpha.8` 的 Debug 与 Release 构建后，两个输出程序集均包含 `WatermarkOverlay`/`MPlayer.Controls` 符号，输出目录均包含 `Controls\WatermarkOverlay.xbf`。
+- 当前 `0.1.0-alpha.9` 的 Debug 与 Release 构建后，两个输出程序集均包含 `WatermarkOverlay`/`MPlayer.Controls` 符号，输出目录均包含 `Controls\WatermarkOverlay.xbf`。
 - 当前 Release 可执行文件可启动并显示空状态。
 
 ### 18.2 音频播放
@@ -2330,7 +2336,7 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 ### 18.9 关于页与内嵌许可
 
 - “设置 → 关于”入口能打开关于页，顶部返回按钮可回到设置。
-- 关于页显示 `版本 0.1.0-alpha.8 · 早期开发阶段` 与 `Copyright 2026 MRG0721`。
+- 关于页显示 `版本 0.1.0-alpha.9 · 早期开发阶段` 与 `Copyright 2026 MRG0721`。
 - “开放源代码许可”页显示 17 个文档。
 - MPlayer 许可文档以 `Copyright 2026 MRG0721` 和 Apache-2.0 开头。
 - 选择 Windows App SDK 第三方声明时，334,621 字符的文本可从内嵌资源加载。
@@ -2339,7 +2345,7 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 
 ### 18.10 水印与 GitHub 外链
 
-- 水印拆为独立 `WatermarkOverlay` 后，Debug/Release x64 构建通过；当前预发布版 `0.1.0-alpha.8` 在两种配置下均包含水印，Release 可启动并保持响应。
+- 水印拆为独立 `WatermarkOverlay` 后，Debug/Release x64 构建通过；当前预发布版 `0.1.0-alpha.9` 在两种配置下均包含水印，Release 可启动并保持响应。
 - 稳定版 `0.1.0` 的 MSBuild 评估确认：无论 Debug 还是 Release 配置，都不编译水印且不定义 `WATERMARK_ENABLED`。
 - 水印使用主题资源且不拦截输入；窗口缩放时由控件自身重算覆盖范围，第一版视觉效果已确认。
 - UI Automation 确认关于页存在 `ViewOnGithubButton`，处于启用且可见状态。
@@ -2464,6 +2470,19 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - 使用两首 WAV 曲目做 UI Automation 验证：概览显示 2 首、列表 2 项；搜索 `Beta` 后显示找到 1 首且列表过滤为 1 项；清空搜索后恢复 2 首；点击播放全部后进度推进到 `0:01`；选择第二首后播放栏标题更新为 `Beta Tone`。
 - 移除 `Beta Tone` 后队列计数为 1、概览显示 1 首；确认清空后队列计数为 0 并显示空状态和打开文件入口；进入设置后音乐库页卸载，返回音乐库后重新挂载；关于页显示 `版本 0.1.0-alpha.8 · 早期开发阶段`。
 
+### 18.22 独立播放引擎与后端抽象（0.1.0-alpha.9）
+
+- 新增纯 C# `MPlayer.Engine.csproj`（`net11.0`，x64），不引用 WinUI、WinRT 或 App 服务。
+- 引擎项目包含 `PlaybackEngine`、`IPlaybackBackend`、`PlaybackBackendState`、`PlaybackSelectionResult`、`RepeatMode` 和 `TrackData`。
+- 将队列、当前曲目、随机历史、循环模式、异步加载版本、待定位/待自动播放、媒体结束处理、播放状态与进度逻辑迁入 `PlaybackEngine`。
+- `PlayerViewModel` 仍在 App 层负责音乐库、封面、主题/透明/强调色、偏好与双文件持久化，通过引擎事件更新 UI。
+- `PlaybackService` 改为实现 `IPlaybackBackend` 的 Windows `MediaPlayer`/SMTC 适配器，并通过 `DispatcherQueue` 将平台事件派发回 UI 线程。
+- `MPlayer.sln` 加入 Engine 项目，`MPlayer.App.csproj` 增加项目引用；打包脚本校验 `MPlayer.Engine.dll`。
+- 项目版本推进为 `0.1.0-alpha.9`，编译 `ProductVersion`、关于页、README、HANDBOOK 和 Engine 项目版本同步更新。
+- Debug x64、Release x64 构建通过；预发布/稳定版临时发布验证均包含 `MPlayer.Engine.dll`，稳定版不包含水印 XBF。
+- 使用双曲目 2 秒 WAV 轨迹采样确认循环切歌顺序为 `Alpha → Beta → Alpha → Beta`，日志中的媒体打开/结束顺序一致；4 秒 WAV 验证暂停后时间和 `positionSeconds` 保持一致。
+- UI Automation 验证切歌、自动续播、进度、音量、随机、单曲循环、静音、配置持久化、页面卸载与关于页 `版本 0.1.0-alpha.9 · 早期开发阶段`。
+
 ---
 
 ## 19. 已知限制与技术债
@@ -2520,6 +2539,7 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 ### 19.5 代码结构边界
 
 - 所有页面、正在播放页、底部播放栏和水印已拆为独立控件；`MainWindow.xaml.cs` 仍集中承担选择器、拖放、响应式布局、主题/透明/强调色应用、页面导航和转场等窗口级编排。
+- 播放队列与状态机已位于纯 C# `MPlayer.Engine`；Windows `MediaPlayer` 仅通过 `IPlaybackBackend` 适配器接入。`PlayerViewModel` 仍同时协调音乐库、封面、主题和持久化，后续可继续拆分。
 - ViewModel 不使用 `INotifyPropertyChanged`，UI 通过集中事件手动同步。
 - 无自动化单元测试或集成测试工程。
 - 初始焦点曾出现落在 NavigationView 折叠按钮并显示焦点框的问题；当前保留 `InitialFocusSink` 及延迟聚焦逻辑，但该方案依赖 WinUI 内部焦点时序，换控件版本后应重新验证。
@@ -2780,6 +2800,21 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - 单类型文件能明确职责边界，降低大型模型文件的阅读和合并成本。
 - 将曲目、枚举和持久化数据保持为独立类型，为后续独立播放引擎及底层后端替换保留清晰边界。
 
+### D-021：独立纯 C# 播放引擎与可替换后端
+
+结论：
+
+- `MPlayer.Engine.csproj` 独立承载队列、循环/随机、加载竞态和播放状态机，目标框架为 `net11.0`。
+- App 通过 `IPlaybackBackend` 接入 Windows 后端；`PlaybackService` 是当前 `MediaPlayer`/SMTC 适配器。
+- `PlaybackEngine` 不引用 WinUI、WinRT、App 服务、持久化或窗口类型。
+- `PlayerViewModel` 保留音乐库、封面、主题/偏好和持久化协调，并订阅引擎事件更新 UI。
+
+原因：
+
+- 纯 C# 引擎可以独立测试并减少 UI 与播放状态机的耦合。
+- 统一后端契约允许后续用 C++/FFmpeg 实现替换 Windows `MediaPlayer` 适配器，而不改动页面与上层持久化流程。
+- 先建立稳定接口和状态机，再逐步拆出其他 ViewModel 职责，可以控制重构风险。
+
 ---
 
 ## 21. 演进历史
@@ -2963,6 +2998,16 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - 将 `TrackListItemStyle` 移入共享控件样式，并扩展打包校验覆盖 `Views\LibraryPage.xbf`。
 - 完成 Debug/Release 构建、预发布/稳定版发布目录检查，以及双曲目搜索、播放、选择、移除、清空和页面卸载 UI Automation 验证。
 
+### 阶段十七：v0.1.0-alpha.9 独立播放引擎项目
+
+实现：
+
+- 版本推进为 `0.1.0-alpha.9`，同步 App、Engine 项目版本、关于页、README 与 HANDBOOK。
+- 新建纯 C# `MPlayer.Engine` 项目和 `IPlaybackBackend` 抽象，迁入 `TrackData`、`RepeatMode`、队列与播放状态机。
+- `PlaybackService` 重构为 Windows 后端适配器，保留 `MediaPlayer`、SMTC 与日志，并将事件派发回 UI 线程。
+- `PlayerViewModel` 的播放控制、队列、随机、循环、定位与播放进度改为委托 `PlaybackEngine`；保留音乐库、封面、外观和持久化。
+- 完成 Debug/Release 构建、预发布/稳定版发布目录检查、自动续播轨迹和暂停持久化 UI Automation 验证。
+
 ---
 
 ## 22. 常见问题
@@ -3097,9 +3142,9 @@ WinUI `InfoBar` 默认 Informational 背景自带 alpha，和页面内容叠加�
 
 ### 第一优先级：质量与结构
 
-- 主要页面、正在播放页和底部播放栏均已完成拆分；下一步拆分 `PlayerViewModel`、库 UI 状态和播放状态的职责，为独立播放引擎做准备。
-- 增加 `PlayerViewModel` 自动化测试或纯逻辑 `QueueController`。
-- 为 `PlayerViewModel` 引入显式接口和可注入播放后端。
+- 页面、正在播放页、播放栏与独立 `MPlayer.Engine` 已完成；下一步拆分 `PlayerViewModel` 中的音乐库 UI 状态、封面调度与外观协调职责。
+- 为 `PlaybackEngine` 增加不依赖 WinUI 的自动化测试与假 `IPlaybackBackend`，覆盖队列、随机、循环、加载竞态和结束处理。
+- 在 `IPlaybackBackend` 稳定后评估 C++/FFmpeg 后端适配器，不把 WinRT `MediaPlayer` 类型暴露给引擎。
 - 为 `volumeWheelStepPercent` 接入设置 UI；当前配置字段和 `SetVolumeWheelStepPercent(double)` 接口已就绪。
 - 为 `userdata/playlists/library.json`、`cache/playback-states.json` 和 `userdata/config/autoexec.json` 增加 schema version。
 - 为封面缓存增加移除/清空清理、启动孤儿扫描和源文件修改时间失效策略。
@@ -3244,7 +3289,8 @@ THIRD-PARTY-NOTICES/*.txt（不含 SHA256SUMS.txt）
 | 需求 | 首选文件 |
 |---|---|
 | 改全局代码风格 | `.editorconfig` |
-| 改模型类型定义 | `src/MPlayer.App/Models/*.cs` |
+| 改 App 模型类型定义 | `src/MPlayer.App/Models/*.cs` |
+| 改播放数据/循环模式 | `src/MPlayer.Engine/TrackData.cs`、`RepeatMode.cs` |
 | 改主窗口壳层、导航、拖放或 InfoBar | `src/MPlayer.App/MainWindow.xaml(.cs)` |
 | 改独立音乐库页、搜索、列表或空状态 | `src/MPlayer.App/Views/LibraryPage.xaml(.cs)` |
 | 改独立正在播放页 | `src/MPlayer.App/Views/NowPlayingPage.xaml(.cs)` |
@@ -3260,8 +3306,9 @@ THIRD-PARTY-NOTICES/*.txt（不含 SHA256SUMS.txt）
 | 改外观模式/透明效果/强调色的应用 | `MainWindow.xaml(.cs)` + `Views/AppearancePage.xaml(.cs)` + `PlayerViewModel.cs` + `AppPreferences.cs` + `PreferencesService.cs` |
 | 改右下角 InfoBar 样式 | `src/MPlayer.App/MainWindow.xaml` |
 | 改水印叠加层 | `src/MPlayer.App/Controls/WatermarkOverlay.xaml(.cs)` |
-| 改队列/播放规则 | `src/MPlayer.App/ViewModels/PlayerViewModel.cs` |
-| 改 MediaPlayer 封装 | `src/MPlayer.App/Services/PlaybackService.cs` |
+| 改队列/播放状态机 | `src/MPlayer.Engine/PlaybackEngine.cs` |
+| 改播放后端契约 | `src/MPlayer.Engine/IPlaybackBackend.cs` |
+| 改 Windows MediaPlayer 封装 | `src/MPlayer.App/Services/PlaybackService.cs` |
 | 改文件扫描/去重 | `src/MPlayer.App/Services/LibraryService.cs` |
 | 改封面缓存 | `CoverCacheService.cs` + `PlayerViewModel.cs` + `AppPaths.cs` |
 | 改播放状态字段 | `AppPlaybackState.cs` + `PlaybackStateService.cs` |
@@ -3269,7 +3316,7 @@ THIRD-PARTY-NOTICES/*.txt（不含 SHA256SUMS.txt）
 | 改音量滚轮步长/接口 | `AppPreferences.cs` + `PreferencesService.cs` + `PlayerViewModel.cs` + `Controls/PlayerBar.xaml.cs` |
 | 改列表项 | `TrackItem.cs` |
 | 改数据目录策略 | `AppPaths.cs` |
-| 改构建选项 | `MPlayer.App.csproj` |
+| 改构建选项 | `MPlayer.sln`、`MPlayer.App.csproj`、`MPlayer.Engine.csproj` |
 | 制作自包含便携 ZIP | `scripts/Package-Portable.ps1` |
 
 ## 附录 B：维护检查清单

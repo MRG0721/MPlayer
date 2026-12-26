@@ -4,9 +4,9 @@
 using System.Collections.ObjectModel;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Media.Imaging;
+using MPlayer.Engine;
 using MPlayer.Models;
 using MPlayer.Services;
-using Windows.Media.Playback;
 using Windows.Storage;
 using Windows.Storage.FileProperties;
 
@@ -16,61 +16,45 @@ public sealed class PlayerViewModel : IDisposable
 {
     private const uint CoverDecodeWidth = 384;
 
-    private readonly DispatcherQueue _dispatcher;
     private readonly LibraryService _libraryService;
-    private readonly PlaybackService _playbackService;
+    private readonly PlaybackEngine _playbackEngine;
     private readonly PlaybackStateService _playbackStateService;
     private readonly PreferencesService _preferencesService;
     private readonly CoverCacheService _coverCacheService;
     private readonly ObservableCollection<TrackItem> _tracks = [];
     private readonly ObservableCollection<TrackItem> _filteredTracks = [];
-    private readonly HashSet<string> _shuffleHistory = new(StringComparer.Ordinal);
     private readonly HashSet<string> _coverLoads = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _coverGate = new(3, 3);
     private readonly CancellationTokenSource _coverCancellation = new();
 
     private TrackItem? _currentTrack;
-    private string? _pendingTrackId;
-    private string? _sourceTrackId;
-    private int _loadVersion;
-    private int _sourceVersion;
-    private bool _hasPendingSeek;
-    private TimeSpan _pendingSeek;
-    private bool _pendingAutoplay;
-    private bool _isPlaying;
-    private bool _isBusy;
-    private bool _isMuted;
-    private bool _shuffle;
-    private bool _handlingMediaEnded;
     private bool _transparencyEnabled = true;
-    private double _volume;
     private double _volumeWheelStepPercent =
         AppPreferences.DefaultVolumeWheelStepPercent;
-    private RepeatMode _repeatMode;
     private AppThemeMode _themeMode;
     private string? _accentColorHex;
-    private TimeSpan _position;
-    private TimeSpan _duration;
     private string _searchQuery = string.Empty;
     private DateTimeOffset _lastStateSaveAt = DateTimeOffset.MinValue;
     private bool _disposed;
 
     public PlayerViewModel()
     {
-        _dispatcher = DispatcherQueue.GetForCurrentThread()
+        var dispatcher = DispatcherQueue.GetForCurrentThread()
             ?? throw new InvalidOperationException("PlayerViewModel must be created on the UI thread.");
         _libraryService = new LibraryService();
-        _playbackService = new PlaybackService();
         _playbackStateService = new PlaybackStateService();
         _preferencesService = new PreferencesService();
         _coverCacheService = new CoverCacheService();
 
         var playbackState = _playbackStateService.Load();
         var preferences = _preferencesService.Load();
-        _repeatMode = preferences.RepeatMode;
-        _shuffle = preferences.Shuffle;
-        _volume = Math.Clamp(preferences.Volume, 0, 1);
-        _isMuted = preferences.IsMuted;
+        var playbackBackend = new PlaybackService(dispatcher);
+        _playbackEngine = new PlaybackEngine(
+            playbackBackend,
+            Math.Clamp(preferences.Volume, 0, 1),
+            preferences.IsMuted,
+            preferences.Shuffle,
+            preferences.RepeatMode);
         _volumeWheelStepPercent = NormalizeVolumeWheelStepPercent(
             preferences.VolumeWheelStepPercent);
         _themeMode = preferences.ThemeMode;
@@ -79,17 +63,14 @@ public sealed class PlayerViewModel : IDisposable
         SavedCurrentTrackId = playbackState.CurrentTrackId;
         SavedPosition = TimeSpan.FromSeconds(Math.Max(0, playbackState.PositionSeconds));
 
-        _playbackService.Volume = _volume;
-        _playbackService.IsMuted = _isMuted;
-
-        _playbackService.MediaOpened += OnMediaOpened;
-        _playbackService.MediaEnded += OnMediaEnded;
-        _playbackService.MediaFailed += OnMediaFailed;
-        _playbackService.PlaybackStateChanged += OnPlaybackStateChanged;
-        _playbackService.PositionChanged += OnPositionChanged;
-        _playbackService.DurationChanged += OnDurationChanged;
-        _playbackService.NextRequested += OnSystemNextRequested;
-        _playbackService.PreviousRequested += OnSystemPreviousRequested;
+        _playbackEngine.StateChanged += OnPlaybackEngineStateChanged;
+        _playbackEngine.StateSaveRequested += OnPlaybackEngineStateSaveRequested;
+        _playbackEngine.PlayingChanged += OnPlaybackEnginePlayingChanged;
+        _playbackEngine.PositionUpdated += OnPlaybackEnginePositionUpdated;
+        _playbackEngine.TrackOpened += OnPlaybackEngineTrackOpened;
+        _playbackEngine.DurationUpdated += OnPlaybackEngineDurationUpdated;
+        _playbackEngine.OpenFailed += OnPlaybackEngineOpenFailed;
+        _playbackEngine.PlaybackFailed += OnPlaybackEnginePlaybackFailed;
     }
 
     public event Action? StateChanged;
@@ -112,19 +93,19 @@ public sealed class PlayerViewModel : IDisposable
 
     public int VisibleTrackCount => _filteredTracks.Count;
 
-    public bool IsPlaying => _isPlaying;
+    public bool IsPlaying => _playbackEngine.IsPlaying;
 
-    public bool IsBusy => _isBusy;
+    public bool IsBusy => _playbackEngine.IsBusy;
 
-    public bool IsMuted => _isMuted;
+    public bool IsMuted => _playbackEngine.IsMuted;
 
-    public bool Shuffle => _shuffle;
+    public bool Shuffle => _playbackEngine.Shuffle;
 
-    public double Volume => _volume;
+    public double Volume => _playbackEngine.Volume;
 
     public double VolumeWheelStepPercent => _volumeWheelStepPercent;
 
-    public RepeatMode RepeatMode => _repeatMode;
+    public RepeatMode RepeatMode => _playbackEngine.RepeatMode;
 
     public AppThemeMode ThemeMode => _themeMode;
 
@@ -132,13 +113,11 @@ public sealed class PlayerViewModel : IDisposable
 
     public string? AccentColorHex => _accentColorHex;
 
-    public TimeSpan Position => _position;
+    public TimeSpan Position => _playbackEngine.Position;
 
-    public TimeSpan Duration => _duration;
+    public TimeSpan Duration => _playbackEngine.Duration;
 
-    public double ProgressValue => _duration > TimeSpan.Zero
-        ? Math.Clamp(_position.TotalMilliseconds / _duration.TotalMilliseconds * 1000, 0, 1000)
-        : 0;
+    public double ProgressValue => _playbackEngine.ProgressValue;
 
     public string SearchQuery => _searchQuery;
 
@@ -150,13 +129,13 @@ public sealed class PlayerViewModel : IDisposable
 
     public string PlaybackStatusText => _currentTrack is null
         ? "准备播放"
-        : _isPlaying
+        : IsPlaying
             ? "正在播放"
-            : _isBusy
+            : IsBusy
                 ? "正在打开"
                 : "已暂停";
 
-    public string RepeatModeLabel => _repeatMode switch
+    public string RepeatModeLabel => RepeatMode switch
     {
         RepeatMode.All => "列表循环",
         RepeatMode.One => "单曲循环",
@@ -184,6 +163,7 @@ public sealed class PlayerViewModel : IDisposable
         }
 
         RebuildFilteredTracks();
+        SyncPlaybackQueue();
 
         var current = _tracks.FirstOrDefault(track =>
                 string.Equals(track.Id, SavedCurrentTrackId, StringComparison.Ordinal))
@@ -233,6 +213,7 @@ public sealed class PlayerViewModel : IDisposable
         }
 
         RebuildFilteredTracks();
+        SyncPlaybackQueue();
         QueueCoverLoads(addedItems);
         if (_currentTrack is null)
         {
@@ -264,6 +245,7 @@ public sealed class PlayerViewModel : IDisposable
         }
 
         RebuildFilteredTracks();
+        SyncPlaybackQueue();
         QueueCoverLoads(addedItems);
         if (_currentTrack is null)
         {
@@ -295,12 +277,7 @@ public sealed class PlayerViewModel : IDisposable
         }
 
         _tracks.Remove(track);
-        _shuffleHistory.Remove(trackId);
-
-        if (wasCurrent)
-        {
-            StopAndClearSource();
-        }
+        SyncPlaybackQueue();
 
         RebuildFilteredTracks();
         LibraryChanged?.Invoke();
@@ -324,11 +301,16 @@ public sealed class PlayerViewModel : IDisposable
         _libraryService.ClearTracks();
         _tracks.Clear();
         _filteredTracks.Clear();
-        _shuffleHistory.Clear();
-        StopAndClearSource();
+        _playbackEngine.ClearQueue();
         SavePlaybackState();
         LibraryChanged?.Invoke();
         StateChanged?.Invoke();
+    }
+
+    private void SyncPlaybackQueue()
+    {
+        _playbackEngine.SetQueue(
+            _tracks.Select(track => track.Data).ToArray());
     }
 
     public async Task SelectTrackAsync(
@@ -343,122 +325,21 @@ public sealed class PlayerViewModel : IDisposable
         }
 
         var targetStart = startAt ?? TimeSpan.Zero;
-        if (targetStart < TimeSpan.Zero)
-        {
-            targetStart = TimeSpan.Zero;
-        }
-
         _ = EnsureCoverAsync(track, allowShellFallback);
-
-        if (ReferenceEquals(_currentTrack, track)
-            && string.Equals(_sourceTrackId, track.Id, StringComparison.Ordinal))
-        {
-            _pendingAutoplay = false;
-            var target = targetStart;
-            if (_duration > TimeSpan.Zero && target > _duration)
-            {
-                target = _duration;
-            }
-
-            SetPlaybackPosition(target);
-            if (autoplay)
-            {
-                _playbackService.Play();
-            }
-
-            SavePlaybackState();
-            StateChanged?.Invoke();
-            return;
-        }
-
-        var version = ++_loadVersion;
-        _playbackService.Pause();
-        _currentTrack = track;
-        _sourceTrackId = null;
-        _pendingTrackId = track.Id;
-        _pendingAutoplay = autoplay;
-        _pendingSeek = targetStart;
-        _hasPendingSeek = targetStart > TimeSpan.Zero || !autoplay;
-        _position = TimeSpan.Zero;
-        _duration = TimeSpan.Zero;
-        _isPlaying = false;
-        _isBusy = true;
-        StateChanged?.Invoke();
-
-        try
-        {
-            var file = await StorageFile.GetFileFromPathAsync(track.FilePath);
-            if (version != _loadVersion)
-            {
-                return;
-            }
-
-            _sourceVersion = version;
-            _playbackService.SetSource(file);
-            AppLog.Info($"Queued media file: {track.FileName}.");
-        }
-        catch (Exception exception)
-        {
-            if (version != _loadVersion)
-            {
-                return;
-            }
-
-            _isBusy = false;
-            _pendingTrackId = null;
-            _pendingAutoplay = false;
-            _hasPendingSeek = false;
-            AppLog.Error($"Unable to open media file: {track.FilePath}", exception);
-            Notification?.Invoke(new UserNotification(
-                $"无法打开《{track.Title}》，文件可能已被移动或删除。",
-                IsError: true));
-            StateChanged?.Invoke();
-        }
+        await _playbackEngine.SelectTrackAsync(
+            track.Data,
+            autoplay,
+            targetStart);
     }
 
     public async Task TogglePlayPauseAsync()
     {
-        if (_tracks.Count == 0)
-        {
-            return;
-        }
-
-        if (_currentTrack is null)
-        {
-            await SelectTrackAsync(_tracks[0], autoplay: true, TimeSpan.Zero);
-            return;
-        }
-
-        if (!string.Equals(_sourceTrackId, _currentTrack.Id, StringComparison.Ordinal))
-        {
-            _pendingAutoplay = true;
-            StateChanged?.Invoke();
-            return;
-        }
-
-        if (_playbackService.PlaybackState == MediaPlaybackState.Playing)
-        {
-            _playbackService.Pause();
-            return;
-        }
-
-        if (_duration > TimeSpan.Zero
-            && _position >= _duration - TimeSpan.FromMilliseconds(100))
-        {
-            SetPlaybackPosition(TimeSpan.Zero);
-        }
-
-        _playbackService.Play();
+        await _playbackEngine.TogglePlayPauseAsync();
     }
 
     public async Task PlayAllAsync()
     {
-        if (_tracks.Count == 0)
-        {
-            return;
-        }
-
-        await SelectTrackAsync(_tracks[0], autoplay: true, TimeSpan.Zero);
+        await _playbackEngine.PlayAllAsync();
     }
 
     public async Task NextAsync(bool showEndMessage = false)
@@ -468,111 +349,43 @@ public sealed class PlayerViewModel : IDisposable
             return;
         }
 
-        if (_currentTrack is null)
+        var moved = await _playbackEngine.NextAsync();
+        if (!moved && showEndMessage)
         {
-            await SelectTrackAsync(_tracks[0], autoplay: true, TimeSpan.Zero);
-            return;
+            Notification?.Invoke(new UserNotification("已经到达队列末尾"));
         }
-
-        var nextId = GetAdjacentTrackId(1, fromEnded: false);
-        if (nextId is null)
-        {
-            if (showEndMessage)
-            {
-                Notification?.Invoke(new UserNotification("已经到达队列末尾"));
-            }
-
-            return;
-        }
-
-        if (_shuffle)
-        {
-            _shuffleHistory.Add(_currentTrack.Id);
-        }
-
-        var nextTrack = _tracks.First(track =>
-            string.Equals(track.Id, nextId, StringComparison.Ordinal));
-        await SelectTrackAsync(nextTrack, autoplay: true, TimeSpan.Zero);
     }
 
     public async Task PreviousAsync()
     {
-        if (_tracks.Count == 0 || _currentTrack is null)
-        {
-            return;
-        }
-
-        if (_position > TimeSpan.FromSeconds(3))
-        {
-            SetPlaybackPosition(TimeSpan.Zero);
-            SavePlaybackState();
-            return;
-        }
-
-        var previousId = GetAdjacentTrackId(-1, fromEnded: false);
-        if (previousId is null)
-        {
-            SetPlaybackPosition(TimeSpan.Zero);
-            return;
-        }
-
-        _shuffleHistory.Remove(previousId);
-        var previousTrack = _tracks.First(track =>
-            string.Equals(track.Id, previousId, StringComparison.Ordinal));
-        await SelectTrackAsync(previousTrack, autoplay: true, TimeSpan.Zero);
+        await _playbackEngine.PreviousAsync();
     }
 
     public void SeekToFraction(double fraction)
     {
-        if (_duration <= TimeSpan.Zero
-            || _currentTrack is null
-            || !string.Equals(_sourceTrackId, _currentTrack.Id, StringComparison.Ordinal))
+        if (!_playbackEngine.SeekToFraction(fraction))
         {
             return;
         }
 
-        var clamped = Math.Clamp(fraction, 0, 1);
-        var target = TimeSpan.FromTicks((long)(_duration.Ticks * clamped));
-        SetPlaybackPosition(target);
         if (DateTimeOffset.UtcNow - _lastStateSaveAt >= TimeSpan.FromMilliseconds(350))
         {
             SavePlaybackState();
         }
-
-        StateChanged?.Invoke();
     }
 
     public void SeekBy(TimeSpan delta)
     {
-        if (_duration <= TimeSpan.Zero)
+        if (_playbackEngine.SeekBy(delta))
         {
-            return;
+            SavePlaybackState();
         }
-
-        var target = _position + delta;
-        if (target < TimeSpan.Zero)
-        {
-            target = TimeSpan.Zero;
-        }
-        else if (target > _duration)
-        {
-            target = _duration;
-        }
-
-        SetPlaybackPosition(target);
-        SavePlaybackState();
-        StateChanged?.Invoke();
     }
 
     public void SetVolume(double value)
     {
-        var clamped = Math.Clamp(value, 0, 1);
-        _volume = clamped;
-        _isMuted = false;
-        _playbackService.Volume = clamped;
-        _playbackService.IsMuted = false;
+        _playbackEngine.SetVolume(value);
         SavePreferences();
-        StateChanged?.Invoke();
     }
 
     public void SetVolumeWheelStepPercent(double value)
@@ -590,33 +403,22 @@ public sealed class PlayerViewModel : IDisposable
 
     public void ToggleMute()
     {
-        _isMuted = !_isMuted;
-        _playbackService.IsMuted = _isMuted;
+        _playbackEngine.ToggleMute();
         SavePreferences();
-        StateChanged?.Invoke();
     }
 
     public void ToggleShuffle()
     {
-        _shuffle = !_shuffle;
-        _shuffleHistory.Clear();
+        _playbackEngine.ToggleShuffle();
         SavePreferences();
-        StateChanged?.Invoke();
         Notification?.Invoke(new UserNotification(
-            _shuffle ? "已开启随机播放" : "已关闭随机播放"));
+            Shuffle ? "已开启随机播放" : "已关闭随机播放"));
     }
 
     public void CycleRepeatMode()
     {
-        _repeatMode = _repeatMode switch
-        {
-            RepeatMode.All => RepeatMode.One,
-            RepeatMode.One => RepeatMode.Off,
-            _ => RepeatMode.All
-        };
-
+        _playbackEngine.CycleRepeatMode();
         SavePreferences();
-        StateChanged?.Invoke();
         Notification?.Invoke(new UserNotification(RepeatModeLabel));
     }
 
@@ -666,8 +468,8 @@ public sealed class PlayerViewModel : IDisposable
 
         _playbackStateService.Save(new AppPlaybackState
         {
-            CurrentTrackId = _currentTrack?.Id,
-            PositionSeconds = Math.Max(0, _position.TotalSeconds)
+            CurrentTrackId = _playbackEngine.CurrentTrack?.Id,
+            PositionSeconds = Math.Max(0, _playbackEngine.Position.TotalSeconds)
         });
         _lastStateSaveAt = DateTimeOffset.UtcNow;
     }
@@ -681,10 +483,10 @@ public sealed class PlayerViewModel : IDisposable
 
         _preferencesService.Save(new AppPreferences
         {
-            RepeatMode = _repeatMode,
-            Shuffle = _shuffle,
-            Volume = _volume,
-            IsMuted = _isMuted,
+            RepeatMode = _playbackEngine.RepeatMode,
+            Shuffle = _playbackEngine.Shuffle,
+            Volume = _playbackEngine.Volume,
+            IsMuted = _playbackEngine.IsMuted,
             VolumeWheelStepPercent = _volumeWheelStepPercent,
             ThemeMode = _themeMode,
             TransparencyEnabled = _transparencyEnabled,
@@ -705,11 +507,10 @@ public sealed class PlayerViewModel : IDisposable
             return;
         }
 
-        _loadVersion++;
         _coverCancellation.Cancel();
         SaveState();
         _disposed = true;
-        _playbackService.Dispose();
+        _playbackEngine.Dispose();
     }
 
     private void RebuildFilteredTracks()
@@ -746,325 +547,121 @@ public sealed class PlayerViewModel : IDisposable
             AppPreferences.MaximumVolumeWheelStepPercent);
     }
 
-    private async void OnMediaOpened()
+    private void OnPlaybackEngineStateChanged()
     {
         if (_disposed)
         {
             return;
         }
 
-        _dispatcher.TryEnqueue(() =>
-        {
-            if (_disposed
-                || _sourceVersion != _loadVersion
-                || _currentTrack is null
-                || !string.Equals(_pendingTrackId, _currentTrack.Id, StringComparison.Ordinal))
-            {
-                return;
-            }
-
-            _sourceTrackId = _currentTrack.Id;
-            _isBusy = false;
-
-            var duration = _playbackService.Duration;
-            _duration = duration > TimeSpan.Zero && duration != TimeSpan.MaxValue
-                ? duration
-                : TimeSpan.Zero;
-            _currentTrack.SetDuration(_duration);
-
-            _playbackService.UpdateMetadata(_currentTrack);
-            _ = EnsureCoverAsync(_currentTrack, allowShellFallback: false);
-
-            if (_hasPendingSeek)
-            {
-                var target = _pendingSeek;
-                if (_duration > TimeSpan.Zero && target >= _duration)
-                {
-                    target = TimeSpan.FromTicks(Math.Max(0, _duration.Ticks - TimeSpan.FromMilliseconds(50).Ticks));
-                }
-
-                SetPlaybackPosition(target);
-                _hasPendingSeek = false;
-            }
-
-            if (_pendingAutoplay)
-            {
-                _pendingAutoplay = false;
-                _playbackService.Play();
-            }
-
-            StateChanged?.Invoke();
-        });
+        SynchronizeCurrentTrack();
+        StateChanged?.Invoke();
     }
 
-    private void OnMediaEnded()
+    private void OnPlaybackEngineStateSaveRequested()
     {
-        if (_disposed || _handlingMediaEnded)
+        if (!_disposed)
         {
-            return;
-        }
-
-        _handlingMediaEnded = true;
-        _dispatcher.TryEnqueue(() => _ = HandleMediaEndedAsync());
-    }
-
-    private async Task HandleMediaEndedAsync()
-    {
-        try
-        {
-            if (_disposed || _currentTrack is null)
-            {
-                return;
-            }
-
-            if (_repeatMode == RepeatMode.One)
-            {
-                SetPlaybackPosition(TimeSpan.Zero);
-                _playbackService.Play();
-                StateChanged?.Invoke();
-                return;
-            }
-
-            var nextId = GetAdjacentTrackId(1, fromEnded: true);
-            if (nextId is not null)
-            {
-                if (_shuffle)
-                {
-                    _shuffleHistory.Add(_currentTrack.Id);
-                }
-
-                var nextTrack = _tracks.First(track =>
-                    string.Equals(track.Id, nextId, StringComparison.Ordinal));
-                await SelectTrackAsync(nextTrack, autoplay: true, TimeSpan.Zero);
-                return;
-            }
-
-            SetPlaybackPosition(TimeSpan.Zero);
-            _isPlaying = false;
-            _playbackService.UpdateTransportStatus(false);
             SavePlaybackState();
-            StateChanged?.Invoke();
-        }
-        finally
-        {
-            _handlingMediaEnded = false;
         }
     }
 
-    private void OnMediaFailed(string message)
+    private void OnPlaybackEnginePlayingChanged(bool isPlaying)
+    {
+        if (!_disposed && !isPlaying)
+        {
+            SavePlaybackState();
+        }
+    }
+
+    private void OnPlaybackEnginePositionUpdated(TimeSpan position)
     {
         if (_disposed)
         {
             return;
         }
 
-        _dispatcher.TryEnqueue(() =>
+        if (DateTimeOffset.UtcNow - _lastStateSaveAt >= TimeSpan.FromSeconds(5))
         {
-            if (_disposed)
-            {
-                return;
-            }
-
-            _isPlaying = false;
-            _isBusy = false;
-            _pendingAutoplay = false;
-            _hasPendingSeek = false;
-            StateChanged?.Invoke();
-            Notification?.Invoke(new UserNotification(
-                $"无法播放《{CurrentTitle}》，当前文件格式不受支持或文件已损坏。",
-                IsError: true));
-            AppLog.Info($"Playback failure surfaced to UI: {message}");
-        });
+            SavePlaybackState();
+        }
     }
 
-    private void OnPlaybackStateChanged(MediaPlaybackState playbackState)
+    private void OnPlaybackEngineTrackOpened(TrackData data, TimeSpan duration)
     {
         if (_disposed)
         {
             return;
         }
 
-        _dispatcher.TryEnqueue(() =>
+        var track = FindTrackItem(data.Id);
+        if (track is not null)
         {
-            if (_disposed)
-            {
-                return;
-            }
-
-            var isPlaying = playbackState == MediaPlaybackState.Playing;
-            if (_isPlaying == isPlaying)
-            {
-                return;
-            }
-
-            _isPlaying = isPlaying;
-            _playbackService.UpdateTransportStatus(isPlaying);
-            if (!isPlaying)
-            {
-                SavePlaybackState();
-            }
-
-            StateChanged?.Invoke();
-        });
+            track.SetDuration(duration);
+            _ = EnsureCoverAsync(track, allowShellFallback: false);
+        }
     }
 
-    private void OnPositionChanged(TimeSpan position)
+    private void OnPlaybackEngineDurationUpdated(
+        TrackData data,
+        TimeSpan duration)
     {
         if (_disposed)
         {
             return;
         }
 
-        _dispatcher.TryEnqueue(() =>
-        {
-            if (_disposed
-                || _currentTrack is null
-                || !string.Equals(_sourceTrackId, _currentTrack.Id, StringComparison.Ordinal))
-            {
-                return;
-            }
-
-            _position = position < TimeSpan.Zero ? TimeSpan.Zero : position;
-            if (_duration > TimeSpan.Zero && _position > _duration)
-            {
-                _position = _duration;
-            }
-
-            if (DateTimeOffset.UtcNow - _lastStateSaveAt >= TimeSpan.FromSeconds(5))
-            {
-                SavePlaybackState();
-            }
-
-            StateChanged?.Invoke();
-        });
+        FindTrackItem(data.Id)?.SetDuration(duration);
     }
 
-    private void OnDurationChanged(TimeSpan duration)
+    private void OnPlaybackEngineOpenFailed(
+        TrackData track,
+        Exception exception)
     {
         if (_disposed)
         {
             return;
         }
 
-        _dispatcher.TryEnqueue(() =>
-        {
-            if (_disposed
-                || _currentTrack is null
-                || !string.Equals(_sourceTrackId, _currentTrack.Id, StringComparison.Ordinal)
-                || duration <= TimeSpan.Zero
-                || duration == TimeSpan.MaxValue)
-            {
-                return;
-            }
-
-            _duration = duration;
-            _currentTrack.SetDuration(duration);
-            StateChanged?.Invoke();
-        });
+        AppLog.Error($"Unable to open media file: {track.FilePath}", exception);
+        Notification?.Invoke(new UserNotification(
+            $"无法打开《{track.Title}》，文件可能已被移动或删除。",
+            IsError: true));
     }
 
-    private void OnSystemNextRequested()
+    private void OnPlaybackEnginePlaybackFailed(
+        string message,
+        TrackData? track)
     {
-        if (!_disposed)
+        if (_disposed)
         {
-            _dispatcher.TryEnqueue(() => _ = NextAsync());
+            return;
         }
+
+        var title = track?.Title ?? CurrentTitle;
+        Notification?.Invoke(new UserNotification(
+            $"无法播放《{title}》，当前文件格式不受支持或文件已损坏。",
+            IsError: true));
+        AppLog.Info($"Playback failure surfaced to UI: {message}");
     }
 
-    private void OnSystemPreviousRequested()
+    private void SynchronizeCurrentTrack()
     {
-        if (!_disposed)
+        var currentId = _playbackEngine.CurrentTrack?.Id;
+        if (string.Equals(_currentTrack?.Id, currentId, StringComparison.Ordinal))
         {
-            _dispatcher.TryEnqueue(() => _ = PreviousAsync());
+            return;
         }
+
+        _currentTrack = currentId is null
+            ? null
+            : FindTrackItem(currentId);
     }
 
-    private string? GetAdjacentTrackId(int direction, bool fromEnded)
+    private TrackItem? FindTrackItem(string trackId)
     {
-        if (_tracks.Count == 0)
-        {
-            return null;
-        }
-
-        var currentIndex = _currentTrack is null ? 0 : Math.Max(0, _tracks.IndexOf(_currentTrack));
-
-        if (_shuffle && direction > 0)
-        {
-            if (_tracks.Count == 1)
-            {
-                return fromEnded && _repeatMode == RepeatMode.Off
-                    ? null
-                    : _tracks[0].Id;
-            }
-
-            var candidates = _tracks
-                .Where(track => !ReferenceEquals(track, _currentTrack)
-                    && !_shuffleHistory.Contains(track.Id))
-                .ToArray();
-
-            if (candidates.Length == 0)
-            {
-                if (_repeatMode == RepeatMode.Off)
-                {
-                    return null;
-                }
-
-                _shuffleHistory.Clear();
-                candidates = _tracks
-                    .Where(track => !ReferenceEquals(track, _currentTrack))
-                    .ToArray();
-            }
-
-            return candidates[Random.Shared.Next(candidates.Length)].Id;
-        }
-
-        var targetIndex = currentIndex + direction;
-        if (targetIndex < 0 || targetIndex >= _tracks.Count)
-        {
-            if (_repeatMode == RepeatMode.Off)
-            {
-                return null;
-            }
-
-            targetIndex = (targetIndex + _tracks.Count) % _tracks.Count;
-        }
-
-        return _tracks[targetIndex].Id;
-    }
-
-    private void SetPlaybackPosition(TimeSpan position)
-    {
-        if (position < TimeSpan.Zero)
-        {
-            position = TimeSpan.Zero;
-        }
-
-        try
-        {
-            _playbackService.Position = position;
-            _position = position;
-        }
-        catch (Exception exception)
-        {
-            AppLog.Error("Unable to seek media.", exception);
-        }
-    }
-
-    private void StopAndClearSource()
-    {
-        _loadVersion++;
-        _sourceVersion = 0;
-        _pendingTrackId = null;
-        _sourceTrackId = null;
-        _pendingAutoplay = false;
-        _hasPendingSeek = false;
-        _playbackService.ClearSource();
-        _currentTrack = null;
-        _position = TimeSpan.Zero;
-        _duration = TimeSpan.Zero;
-        _isPlaying = false;
-        _isBusy = false;
-        _playbackService.UpdateTransportStatus(false);
+        return _tracks.FirstOrDefault(track =>
+            string.Equals(track.Id, trackId, StringComparison.Ordinal));
     }
 
     private void RaiseAll()

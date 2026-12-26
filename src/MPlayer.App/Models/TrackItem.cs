@@ -4,6 +4,7 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml.Media;
+using MPlayer.Engine;
 
 namespace MPlayer.Models;
 
@@ -14,6 +15,7 @@ public sealed class TrackItem : INotifyPropertyChanged
 
     public TrackItem(TrackData data)
     {
+        Data = data;
         Id = data.Id;
         RootId = data.RootId;
         RelativePath = data.RelativePath;
@@ -22,6 +24,8 @@ public sealed class TrackItem : INotifyPropertyChanged
         FileName = data.FileName;
         Extension = data.Extension;
     }
+
+    public TrackData Data { get; }
 
     public string Id { get; }
 

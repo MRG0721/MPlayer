@@ -1,7 +1,8 @@
 // Copyright 2026 MRG0721
 // SPDX-License-Identifier: Apache-2.0
 
-using MPlayer.Models;
+using Microsoft.UI.Dispatching;
+using MPlayer.Engine;
 using Windows.Media;
 using Windows.Media.Core;
 using Windows.Media.Playback;
@@ -9,12 +10,14 @@ using Windows.Storage;
 
 namespace MPlayer.Services;
 
-public sealed class PlaybackService : IDisposable
+public sealed class PlaybackService : IPlaybackBackend
 {
+    private readonly DispatcherQueue _dispatcher;
     private readonly MediaPlayer _player;
 
-    public PlaybackService()
+    public PlaybackService(DispatcherQueue dispatcher)
     {
+        _dispatcher = dispatcher;
         _player = new MediaPlayer
         {
             AutoPlay = false
@@ -23,12 +26,12 @@ public sealed class PlaybackService : IDisposable
         _player.MediaOpened += (_, _) =>
         {
             AppLog.Info($"Media opened. Duration={_player.PlaybackSession.NaturalDuration}.");
-            MediaOpened?.Invoke();
+            Dispatch(() => MediaOpened?.Invoke());
         };
         _player.MediaEnded += (_, _) =>
         {
             AppLog.Info("Media ended.");
-            MediaEnded?.Invoke();
+            Dispatch(() => MediaEnded?.Invoke());
         };
         _player.MediaFailed += (_, args) =>
         {
@@ -36,24 +39,33 @@ public sealed class PlaybackService : IDisposable
                 ? args.Error.ToString()
                 : args.ErrorMessage;
             AppLog.Info($"Media failed. Error={message}");
-            MediaFailed?.Invoke(message);
+            Dispatch(() => MediaFailed?.Invoke(message));
         };
         _player.PlaybackSession.PlaybackStateChanged += (_, _) =>
-            PlaybackStateChanged?.Invoke(_player.PlaybackSession.PlaybackState);
+        {
+            var state = MapState(_player.PlaybackSession.PlaybackState);
+            Dispatch(() => PlaybackStateChanged?.Invoke(state));
+        };
         _player.PlaybackSession.PositionChanged += (_, _) =>
-            PositionChanged?.Invoke(_player.PlaybackSession.Position);
+        {
+            var position = _player.PlaybackSession.Position;
+            Dispatch(() => PositionChanged?.Invoke(position));
+        };
         _player.PlaybackSession.NaturalDurationChanged += (_, _) =>
-            DurationChanged?.Invoke(_player.PlaybackSession.NaturalDuration);
+        {
+            var duration = _player.PlaybackSession.NaturalDuration;
+            Dispatch(() => DurationChanged?.Invoke(duration));
+        };
 
         _player.CommandManager.NextReceived += (_, args) =>
         {
             args.Handled = true;
-            NextRequested?.Invoke();
+            Dispatch(() => NextRequested?.Invoke());
         };
         _player.CommandManager.PreviousReceived += (_, args) =>
         {
             args.Handled = true;
-            PreviousRequested?.Invoke();
+            Dispatch(() => PreviousRequested?.Invoke());
         };
     }
 
@@ -63,7 +75,7 @@ public sealed class PlaybackService : IDisposable
 
     public event Action<string>? MediaFailed;
 
-    public event Action<MediaPlaybackState>? PlaybackStateChanged;
+    public event Action<PlaybackBackendState>? PlaybackStateChanged;
 
     public event Action<TimeSpan>? PositionChanged;
 
@@ -73,13 +85,8 @@ public sealed class PlaybackService : IDisposable
 
     public event Action? PreviousRequested;
 
-    public MediaPlaybackState PlaybackState => _player.PlaybackSession.PlaybackState;
-
-    public TimeSpan Position
-    {
-        get => _player.PlaybackSession.Position;
-        set => _player.PlaybackSession.Position = value;
-    }
+    public PlaybackBackendState PlaybackState =>
+        MapState(_player.PlaybackSession.PlaybackState);
 
     public TimeSpan Duration => _player.PlaybackSession.NaturalDuration;
 
@@ -95,9 +102,25 @@ public sealed class PlaybackService : IDisposable
         set => _player.IsMuted = value;
     }
 
-    public void SetSource(StorageFile file)
+    public async Task SetSourceAsync(string filePath)
     {
+        var file = await StorageFile.GetFileFromPathAsync(filePath);
         _player.Source = MediaSource.CreateFromStorageFile(file);
+        AppLog.Info($"Queued media file: {file.Name}.");
+    }
+
+    public bool TrySetPosition(TimeSpan position)
+    {
+        try
+        {
+            _player.PlaybackSession.Position = position;
+            return true;
+        }
+        catch (Exception exception)
+        {
+            AppLog.Error("Unable to seek media.", exception);
+            return false;
+        }
     }
 
     public void ClearSource()
@@ -110,7 +133,7 @@ public sealed class PlaybackService : IDisposable
 
     public void Pause() => _player.Pause();
 
-    public void UpdateMetadata(TrackItem track)
+    public void UpdateMetadata(TrackData track)
     {
         try
         {
@@ -146,4 +169,17 @@ public sealed class PlaybackService : IDisposable
     {
         _player.Dispose();
     }
+
+    private void Dispatch(Action action)
+    {
+        _dispatcher.TryEnqueue(() => action());
+    }
+
+    private static PlaybackBackendState MapState(MediaPlaybackState state) =>
+        state switch
+        {
+            MediaPlaybackState.Playing => PlaybackBackendState.Playing,
+            MediaPlaybackState.Paused => PlaybackBackendState.Paused,
+            _ => PlaybackBackendState.None
+        };
 }

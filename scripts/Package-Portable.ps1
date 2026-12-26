@@ -90,6 +90,7 @@ Copy-Item -LiteralPath (Join-Path $repoRoot 'README.md') `
 $requiredPaths = @(
     'MPlayer.exe'
     'MPlayer.dll'
+    'MPlayer.Engine.dll'
     'MPlayer.deps.json'
     'MPlayer.runtimeconfig.json'
     'coreclr.dll'
