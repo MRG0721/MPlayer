@@ -36,13 +36,9 @@ public sealed partial class MainWindow : Window
     private const double MouseWheelNotchDelta = 120;
 
     private readonly UISettings _uiSettings;
-    private readonly IReadOnlyList<AccentColorOption> _accentOptions;
-    private readonly SolidColorBrush _systemAccentBrush =
-        new(Color.FromArgb(255, 0, 120, 212));
 
     private bool _initializationStarted;
     private bool _updatingUi;
-    private bool _updatingAppearanceUi;
     private bool _compactWidth;
     private bool _compactHeight;
     private int _infoBarVersion;
@@ -68,8 +64,12 @@ public sealed partial class MainWindow : Window
             AboutPage_OpenSourceLicensesRequested;
         AboutPage.ErrorOccurred += AboutPage_ErrorOccurred;
         LicensesPage.BackRequested += LicensesPage_BackRequested;
-        _accentOptions = AccentColorPalette.CreatePresetOptions();
-        AccentColorItemsControl.ItemsSource = _accentOptions;
+        SettingsPage.AppearanceRequested += SettingsPage_AppearanceRequested;
+        SettingsPage.AboutRequested += SettingsPage_AboutRequested;
+        AppearancePage.BackRequested += AppearancePage_BackRequested;
+        AppearancePage.ThemeModeSelected += AppearancePage_ThemeModeSelected;
+        AppearancePage.TransparencyChanged += AppearancePage_TransparencyChanged;
+        AppearancePage.AccentColorSelected += AppearancePage_AccentColorSelected;
 #if WATERMARK_ENABLED
         WatermarkOverlay.AttachTo(RootGrid);
 #endif
@@ -357,17 +357,17 @@ public sealed partial class MainWindow : Window
         ShowPage("settings");
     }
 
-    private void SettingsAppearanceButton_Click(object sender, RoutedEventArgs e)
+    private void SettingsPage_AppearanceRequested()
     {
         ShowPage("appearance", PageTransitionDirection.Left);
     }
 
-    private void SettingsAboutButton_Click(object sender, RoutedEventArgs e)
+    private void SettingsPage_AboutRequested()
     {
         ShowPage("about", PageTransitionDirection.Left);
     }
 
-    private void AppearanceBackButton_Click(object sender, RoutedEventArgs e)
+    private void AppearancePage_BackRequested()
     {
         ShowPage("settings", PageTransitionDirection.Right);
     }
@@ -552,119 +552,37 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void ThemeModeComboBox_SelectionChanged(
-        object sender,
-        SelectionChangedEventArgs e)
+    private void AppearancePage_ThemeModeSelected(AppThemeMode mode)
     {
-        if (_updatingAppearanceUi)
-        {
-            return;
-        }
-
-        var mode = ThemeModeComboBox.SelectedIndex switch
-        {
-            1 => AppThemeMode.Dark,
-            2 => AppThemeMode.Light,
-            _ => AppThemeMode.System
-        };
-
-        if (ViewModel.ThemeMode == mode)
-        {
-            return;
-        }
-
         ViewModel.SetThemeMode(mode);
         ApplyTheme(mode);
         ShowInfo($"外观已切换为：{ViewModel.ThemeModeLabel}");
     }
 
-    private void TransparencyToggleSwitch_Toggled(
-        object sender,
-        RoutedEventArgs e)
+    private void AppearancePage_TransparencyChanged(bool enabled)
     {
-        if (_updatingAppearanceUi
-            || ViewModel.TransparencyEnabled == TransparencyToggleSwitch.IsOn)
-        {
-            return;
-        }
-
-        ViewModel.SetTransparencyEnabled(TransparencyToggleSwitch.IsOn);
+        ViewModel.SetTransparencyEnabled(enabled);
         ApplyTransparency();
         UpdateAppearancePage();
     }
 
-    private void SystemAccentButton_Click(object sender, RoutedEventArgs e)
+    private void AppearancePage_AccentColorSelected(
+        string? colorHex,
+        string? colorName)
     {
-        ViewModel.SetAccentColor(null);
-        ApplyAccentColor();
-        UpdateAppearancePage();
-        ShowInfo("主题色已切换为：跟随系统");
-    }
-
-    private void AccentColorButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { Tag: string colorHex }
-            || !AccentColorPalette.TryParseHex(colorHex, out _))
-        {
-            return;
-        }
-
-        var option = _accentOptions.FirstOrDefault(item =>
-            string.Equals(item.Id, colorHex, StringComparison.OrdinalIgnoreCase));
         ViewModel.SetAccentColor(colorHex);
         ApplyAccentColor();
         UpdateAppearancePage();
-
-        if (option is not null)
-        {
-            ShowInfo($"主题色已切换为：{option.Name}");
-        }
+        ShowInfo($"主题色已切换为：{colorName ?? colorHex ?? "跟随系统"}");
     }
 
     private void UpdateAppearancePage()
     {
-        _updatingAppearanceUi = true;
-        try
-        {
-            ThemeModeComboBox.SelectedIndex = ViewModel.ThemeMode switch
-            {
-                AppThemeMode.Dark => 1,
-                AppThemeMode.Light => 2,
-                _ => 0
-            };
-
-            var systemTransparencyEnabled = IsSystemTransparencyEnabled();
-            TransparencyToggleSwitch.IsEnabled = systemTransparencyEnabled;
-            TransparencyToggleSwitch.IsOn =
-                systemTransparencyEnabled && ViewModel.TransparencyEnabled;
-
-            var accentHex = ViewModel.AccentColorHex;
-            SystemAccentButton.IsChecked = accentHex is null;
-            var selectedName = string.Empty;
-            foreach (var option in _accentOptions)
-            {
-                var selected = accentHex is not null
-                    && string.Equals(
-                        option.ColorHex,
-                        accentHex,
-                        StringComparison.OrdinalIgnoreCase);
-                option.SetSelected(selected);
-                if (selected)
-                {
-                    selectedName = option.Name;
-                }
-            }
-
-            AccentColorSelectionText.Text = accentHex is null
-                ? "当前：跟随系统"
-                : string.IsNullOrEmpty(selectedName)
-                    ? $"当前：{accentHex}"
-                    : $"当前：{selectedName}";
-        }
-        finally
-        {
-            _updatingAppearanceUi = false;
-        }
+        AppearancePage.UpdateState(
+            ViewModel.ThemeMode,
+            ViewModel.TransparencyEnabled,
+            IsSystemTransparencyEnabled(),
+            ViewModel.AccentColorHex);
     }
 
     private void ApplyAccentColor()
@@ -792,16 +710,17 @@ public sealed partial class MainWindow : Window
 
     private void UpdateSystemAccentBrush()
     {
+        Color accent;
         try
         {
-            _systemAccentBrush.Color = _uiSettings.GetColorValue(UIColorType.Accent);
+            accent = _uiSettings.GetColorValue(UIColorType.Accent);
         }
         catch
         {
-            _systemAccentBrush.Color = Color.FromArgb(255, 0, 120, 212);
+            accent = Color.FromArgb(255, 0, 120, 212);
         }
 
-        SystemAccentSwatch.Fill = _systemAccentBrush;
+        AppearancePage.SetSystemAccentColor(accent);
     }
 
     private static Color BlendAccentColor(Color source, byte target, double amount)

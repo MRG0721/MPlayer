@@ -1,0 +1,220 @@
+<!--
+// Copyright 2026 MRG0721
+// SPDX-License-Identifier: Apache-2.0
+-->
+<UserControl
+    x:Class="MPlayer.Views.AppearancePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:models="using:MPlayer.Models"
+    Visibility="Collapsed">
+    <Grid
+        Padding="28,18,28,18"
+        RowSpacing="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Button
+                x:Name="AppearanceBackButton"
+                Grid.Column="0"
+                Margin="0,0,10,0"
+                VerticalAlignment="Center"
+                AutomationProperties.Name="返回设置"
+                Click="AppearanceBackButton_Click"
+                Style="{StaticResource IconButtonStyle}"
+                ToolTipService.ToolTip="返回设置">
+                <SymbolIcon Symbol="Back" />
+            </Button>
+            <StackPanel Grid.Column="1">
+                <TextBlock
+                    Style="{StaticResource TitleTextBlockStyle}"
+                    Text="外观" />
+            </StackPanel>
+        </Grid>
+
+        <ScrollViewer
+            Grid.Row="1"
+            HorizontalScrollBarVisibility="Disabled"
+            VerticalScrollBarVisibility="Auto">
+            <StackPanel
+                MaxWidth="720"
+                HorizontalAlignment="Stretch"
+                Spacing="12">
+                <Border
+                    Padding="18,14"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8">
+                    <Grid ColumnSpacing="18">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel
+                            Grid.Column="0"
+                            VerticalAlignment="Center"
+                            Spacing="3">
+                            <TextBlock
+                                Style="{StaticResource BodyStrongTextBlockStyle}"
+                                Text="选择模式" />
+                            <TextBlock
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Text="更改 MPlayer 应用中显示的颜色"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                        <ComboBox
+                            x:Name="ThemeModeComboBox"
+                            Grid.Column="1"
+                            Width="180"
+                            VerticalAlignment="Center"
+                            SelectionChanged="ThemeModeComboBox_SelectionChanged">
+                            <ComboBoxItem Content="跟随系统" />
+                            <ComboBoxItem Content="深色" />
+                            <ComboBoxItem Content="浅色" />
+                        </ComboBox>
+                    </Grid>
+                </Border>
+
+                <Border
+                    Padding="18,14"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8">
+                    <Grid ColumnSpacing="18">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel
+                            Grid.Column="0"
+                            VerticalAlignment="Center"
+                            Spacing="3">
+                            <TextBlock
+                                Style="{StaticResource BodyStrongTextBlockStyle}"
+                                Text="透明效果" />
+                            <TextBlock
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Text="取决于 Windows 是否启用了「透明效果」"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                        <ToggleSwitch
+                            x:Name="TransparencyToggleSwitch"
+                            Grid.Column="1"
+                            MinWidth="0"
+                            VerticalAlignment="Center"
+                            OffContent="关"
+                            OnContent="开"
+                            Toggled="TransparencyToggleSwitch_Toggled" />
+                    </Grid>
+                </Border>
+
+                <Border
+                    Padding="18,14"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8">
+                    <StackPanel Spacing="12">
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel
+                                Grid.Column="0"
+                                Spacing="3">
+                                <TextBlock
+                                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                                    Text="主题色" />
+                                <TextBlock
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                    Text="提供 Windows 预设主题色，手动接管 MPlayer 的强调色"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ToggleButton
+                                x:Name="SystemAccentButton"
+                                Grid.Column="1"
+                                MinWidth="0"
+                                VerticalAlignment="Center"
+                                Click="SystemAccentButton_Click"
+                                Padding="10,6">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Ellipse
+                                        x:Name="SystemAccentSwatch"
+                                        Width="18"
+                                        Height="18"
+                                        Stroke="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                        StrokeThickness="1" />
+                                    <TextBlock
+                                        VerticalAlignment="Center"
+                                        Text="跟随系统" />
+                                </StackPanel>
+                            </ToggleButton>
+                        </Grid>
+
+                        <ItemsControl
+                            x:Name="AccentColorItemsControl"
+                            Width="540"
+                            HorizontalAlignment="Left">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <ItemsWrapGrid Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="models:AccentColorOption">
+                                    <Button
+                                        AutomationProperties.Name="{x:Bind Name}"
+                                        Click="AccentColorButton_Click"
+                                        Style="{StaticResource ColorSwatchButtonStyle}"
+                                        Tag="{x:Bind Id}"
+                                        ToolTipService.ToolTip="{x:Bind Name}">
+                                        <Grid Width="48" Height="48">
+                                            <Ellipse
+                                                Width="36"
+                                                Height="36"
+                                                Fill="{x:Bind SwatchBrush}"
+                                                Stroke="{ThemeResource ControlStrokeColorDefaultBrush}"
+                                                StrokeThickness="1" />
+                                            <Ellipse
+                                                Width="44"
+                                                Height="44"
+                                                Stroke="{ThemeResource TextFillColorPrimaryBrush}"
+                                                StrokeThickness="2"
+                                                Visibility="{x:Bind SelectedVisibility, Mode=OneWay}" />
+                                            <FontIcon
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center"
+                                                FontSize="14"
+                                                Foreground="{x:Bind CheckBrush}"
+                                                Glyph="&#xE73E;"
+                                                Visibility="{x:Bind SelectedVisibility, Mode=OneWay}" />
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock
+                            x:Name="AccentColorSelectionText"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource CaptionTextBlockStyle}"
+                            Text="当前：跟随系统" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>
