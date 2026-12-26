@@ -5,8 +5,6 @@ using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using MPlayer.Models;
@@ -33,12 +31,10 @@ public sealed partial class MainWindow : Window
     private const double VerticalPageTransitionDurationMilliseconds = 350;
     private const double HorizontalPageTransitionDurationMilliseconds = 400;
     private const double MotionEasingExponent = 10;
-    private const double MouseWheelNotchDelta = 120;
 
     private readonly UISettings _uiSettings;
 
     private bool _initializationStarted;
-    private bool _updatingUi;
     private bool _compactWidth;
     private bool _compactHeight;
     private int _infoBarVersion;
@@ -70,6 +66,14 @@ public sealed partial class MainWindow : Window
         AppearancePage.ThemeModeSelected += AppearancePage_ThemeModeSelected;
         AppearancePage.TransparencyChanged += AppearancePage_TransparencyChanged;
         AppearancePage.AccentColorSelected += AppearancePage_AccentColorSelected;
+        PlayerBar.PlayPauseRequested += PlayerBar_PlayPauseRequested;
+        PlayerBar.PreviousRequested += PlayerBar_PreviousRequested;
+        PlayerBar.NextRequested += PlayerBar_NextRequested;
+        PlayerBar.ShuffleRequested += PlayerBar_ShuffleRequested;
+        PlayerBar.RepeatRequested += PlayerBar_RepeatRequested;
+        PlayerBar.MuteRequested += PlayerBar_MuteRequested;
+        PlayerBar.SeekRequested += PlayerBar_SeekRequested;
+        PlayerBar.VolumeRequested += PlayerBar_VolumeRequested;
 #if WATERMARK_ENABLED
         WatermarkOverlay.AttachTo(RootGrid);
 #endif
@@ -1056,89 +1060,44 @@ public sealed partial class MainWindow : Window
         await OpenFolderAsync();
     }
 
-    private async void PlayPauseButton_Click(object sender, RoutedEventArgs e)
+    private async void PlayerBar_PlayPauseRequested()
     {
         await ViewModel.TogglePlayPauseAsync();
     }
 
-    private async void PreviousButton_Click(object sender, RoutedEventArgs e)
+    private async void PlayerBar_PreviousRequested()
     {
         await ViewModel.PreviousAsync();
     }
 
-    private async void NextButton_Click(object sender, RoutedEventArgs e)
+    private async void PlayerBar_NextRequested()
     {
         await ViewModel.NextAsync(showEndMessage: true);
     }
 
-    private void ShuffleToggle_Click(object sender, RoutedEventArgs e)
+    private void PlayerBar_ShuffleRequested()
     {
         ViewModel.ToggleShuffle();
     }
 
-    private void RepeatToggle_Click(object sender, RoutedEventArgs e)
+    private void PlayerBar_RepeatRequested()
     {
         ViewModel.CycleRepeatMode();
     }
 
-    private void MuteButton_Click(object sender, RoutedEventArgs e)
+    private void PlayerBar_MuteRequested()
     {
         ViewModel.ToggleMute();
     }
 
-    private void VolumeControl_PointerWheelChanged(
-        object sender,
-        PointerRoutedEventArgs e)
+    private void PlayerBar_SeekRequested(double fraction)
     {
-        if (!ViewModel.HasTracks || sender is not UIElement element)
-        {
-            return;
-        }
-
-        var delta = e.GetCurrentPoint(element).Properties.MouseWheelDelta;
-        if (delta == 0)
-        {
-            return;
-        }
-
-        var wheelStep = ViewModel.VolumeWheelStepPercent / 100;
-        if (wheelStep <= 0)
-        {
-            e.Handled = true;
-            return;
-        }
-
-        var steps = delta / MouseWheelNotchDelta;
-        var targetVolume = Math.Clamp(
-            Math.Round(ViewModel.Volume + steps * wheelStep, 6),
-            0,
-            1);
-        ViewModel.SetVolume(targetVolume);
-        e.Handled = true;
+        ViewModel.SeekToFraction(fraction);
     }
 
-    private void SeekSlider_ValueChanged(
-        object sender,
-        RangeBaseValueChangedEventArgs e)
+    private void PlayerBar_VolumeRequested(double volume)
     {
-        if (_updatingUi)
-        {
-            return;
-        }
-
-        ViewModel.SeekToFraction(e.NewValue / 1000);
-    }
-
-    private void VolumeSlider_ValueChanged(
-        object sender,
-        RangeBaseValueChangedEventArgs e)
-    {
-        if (_updatingUi)
-        {
-            return;
-        }
-
-        ViewModel.SetVolume(e.NewValue);
+        ViewModel.SetVolume(volume);
     }
 
     private void RootGrid_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -1170,16 +1129,11 @@ public sealed partial class MainWindow : Window
         if (force || compactHeight != _compactHeight)
         {
             _compactHeight = compactHeight;
-            PlayerBarGrid.Height = compactHeight ? 76 : 88;
+            PlayerBar.SetCompactHeight(compactHeight);
+            NowPlayingPage.SetCompactHeight(compactHeight);
             LibraryPage.Padding = compactHeight
                 ? new Thickness(20, 12, 20, 14)
                 : new Thickness(28, 18, 28, 18);
-            NowPlayingArtwork.Width = compactHeight ? 140 : 220;
-            NowPlayingArtwork.Height = compactHeight ? 140 : 220;
-            NowPlayingContent.Spacing = compactHeight ? 8 : 14;
-            NowPlayingContent.Margin = compactHeight
-                ? new Thickness(0, 2, 0, 2)
-                : new Thickness(0, 12, 0, 12);
         }
     }
 
@@ -1226,90 +1180,20 @@ public sealed partial class MainWindow : Window
 
     private void UpdateUiState()
     {
-        _updatingUi = true;
-        try
+        var track = ViewModel.CurrentTrack;
+        NowPlayingPage.UpdateState(
+            track,
+            ViewModel.CurrentTitle,
+            ViewModel.CurrentMeta,
+            ViewModel.PlaybackStatusText,
+            track?.CoverImage);
+        PlayerBar.UpdateState(ViewModel);
+        PlayAllButton.IsEnabled = ViewModel.HasTracks;
+
+        if (ViewModel.CurrentTrack is not null
+            && ViewModel.FilteredTracks.Contains(ViewModel.CurrentTrack))
         {
-            var track = ViewModel.CurrentTrack;
-            var hasTracks = ViewModel.HasTracks;
-            var hasDuration = ViewModel.Duration > TimeSpan.Zero;
-            var initial = GetInitial(track);
-            var muted = ViewModel.IsMuted || ViewModel.Volume <= 0.001;
-            var coverImage = track?.CoverImage;
-            var hasCover = coverImage is not null;
-
-            CurrentTitleText.Text = ViewModel.CurrentTitle;
-            CurrentMetaText.Text = ViewModel.CurrentMeta;
-            PlayerArtworkInitial.Text = initial;
-            PlayerArtworkInitial.Visibility = hasCover
-                ? Visibility.Collapsed
-                : Visibility.Visible;
-            PlayerArtworkImage.Source = coverImage;
-            PlayerArtworkImage.Visibility = hasCover
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-
-            NowPlayingTitle.Text = ViewModel.CurrentTitle;
-            NowPlayingMeta.Text = ViewModel.CurrentMeta;
-            NowPlayingStatusText.Text = ViewModel.PlaybackStatusText;
-            NowPlayingInitial.Text = initial;
-            NowPlayingInitial.Visibility = track is null || hasCover
-                ? Visibility.Collapsed
-                : Visibility.Visible;
-            NowPlayingIcon.Visibility = track is null
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-            NowPlayingCoverImage.Source = coverImage;
-            NowPlayingCoverImage.Visibility = hasCover
-                ? Visibility.Visible
-                : Visibility.Collapsed;
-            NowPlayingFileText.Text = track?.FileName ?? "—";
-            NowPlayingFormatText.Text = track?.Extension ?? "—";
-            var location = track is null
-                ? "—"
-                : Path.GetDirectoryName(track.FilePath) ?? track.RelativePath;
-            NowPlayingLocationText.Text = location;
-            ToolTipService.SetToolTip(NowPlayingLocationText, location);
-
-            PlayPauseIcon.Glyph = ViewModel.IsPlaying
-                ? "\uF8AE"
-                : "\uF5B0";
-            PlayPauseButton.IsEnabled = hasTracks;
-            PlayAllButton.IsEnabled = hasTracks;
-            PreviousButton.IsEnabled = hasTracks;
-            NextButton.IsEnabled = hasTracks;
-            ShuffleToggle.IsEnabled = hasTracks;
-            RepeatToggle.IsEnabled = hasTracks;
-            ShuffleToggle.IsChecked = ViewModel.Shuffle;
-            RepeatToggle.IsChecked = ViewModel.RepeatMode != RepeatMode.Off;
-            RepeatSymbolIcon.Symbol = ViewModel.RepeatMode == RepeatMode.One
-                ? Symbol.RepeatOne
-                : Symbol.RepeatAll;
-            ToolTipService.SetToolTip(RepeatToggle, ViewModel.RepeatModeLabel);
-
-            VolumeSymbolIcon.Symbol = muted
-                ? Symbol.Mute
-                : Symbol.Volume;
-            MuteButton.IsEnabled = hasTracks;
-            VolumeSlider.IsEnabled = hasTracks;
-            VolumeSlider.Value = ViewModel.Volume;
-            VolumeText.Text = $"{Math.Round(ViewModel.Volume * 100):0}%";
-
-            CurrentTimeText.Text = TrackItem.FormatTime(ViewModel.Position);
-            TotalDurationText.Text = hasDuration
-                ? TrackItem.FormatTime(ViewModel.Duration)
-                : "0:00";
-            SeekSlider.IsEnabled = track is not null && hasDuration;
-            SeekSlider.Value = ViewModel.ProgressValue;
-
-            if (ViewModel.CurrentTrack is not null
-                && ViewModel.FilteredTracks.Contains(ViewModel.CurrentTrack))
-            {
-                TrackList.SelectedItem = ViewModel.CurrentTrack;
-            }
-        }
-        finally
-        {
-            _updatingUi = false;
+            TrackList.SelectedItem = ViewModel.CurrentTrack;
         }
     }
 
@@ -1345,16 +1229,4 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private static string GetInitial(TrackItem? track)
-    {
-        if (track is null)
-        {
-            return "M";
-        }
-
-        var character = track.Title.FirstOrDefault(value => !char.IsWhiteSpace(value));
-        return character == default
-            ? "M"
-            : char.ToUpperInvariant(character).ToString();
-    }
 }

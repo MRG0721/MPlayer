@@ -1,0 +1,138 @@
+<!--
+// Copyright 2026 MRG0721
+// SPDX-License-Identifier: Apache-2.0
+-->
+<UserControl
+    x:Class="MPlayer.Views.NowPlayingPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Visibility="Collapsed">
+    <Grid Padding="32">
+        <ScrollViewer
+            HorizontalScrollBarVisibility="Disabled"
+            VerticalScrollBarVisibility="Auto">
+            <StackPanel
+                x:Name="NowPlayingContent"
+                MaxWidth="480"
+                Margin="0,12"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Spacing="14">
+                <Border
+                    x:Name="NowPlayingArtwork"
+                    Width="220"
+                    Height="220"
+                    HorizontalAlignment="Center"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="12">
+                    <Grid>
+                        <FontIcon
+                            x:Name="NowPlayingIcon"
+                            FontSize="64"
+                            Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                            Glyph="&#xE8D6;" />
+                        <TextBlock
+                            x:Name="NowPlayingInitial"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            FontSize="58"
+                            FontWeight="SemiBold"
+                            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                            Text="M"
+                            Visibility="Collapsed" />
+                        <Image
+                            x:Name="NowPlayingCoverImage"
+                            HorizontalAlignment="Stretch"
+                            VerticalAlignment="Stretch"
+                            Stretch="UniformToFill"
+                            Visibility="Collapsed" />
+                    </Grid>
+                </Border>
+                <TextBlock
+                    x:Name="NowPlayingTitle"
+                    HorizontalAlignment="Center"
+                    MaxLines="2"
+                    Style="{StaticResource SubtitleTextBlockStyle}"
+                    Text="选择一首歌开始"
+                    TextAlignment="Center"
+                    TextTrimming="CharacterEllipsis" />
+                <TextBlock
+                    x:Name="NowPlayingMeta"
+                    HorizontalAlignment="Center"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    MaxLines="2"
+                    Style="{StaticResource BodyTextBlockStyle}"
+                    Text="打开本地音乐文件或文件夹"
+                    TextAlignment="Center"
+                    TextTrimming="CharacterEllipsis" />
+                <Border
+                    Padding="10,5"
+                    HorizontalAlignment="Center"
+                    Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                    CornerRadius="12">
+                    <TextBlock
+                        x:Name="NowPlayingStatusText"
+                        FontSize="11"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Text="准备播放" />
+                </Border>
+                <Border
+                    Margin="0,8,0,0"
+                    Padding="16,12"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8">
+                    <Grid
+                        ColumnSpacing="14"
+                        RowSpacing="9">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="72" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock
+                            Grid.Row="0"
+                            Grid.Column="0"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="文件名" />
+                        <TextBlock
+                            x:Name="NowPlayingFileText"
+                            Grid.Row="0"
+                            Grid.Column="1"
+                            Text="—"
+                            TextTrimming="CharacterEllipsis" />
+                        <TextBlock
+                            Grid.Row="1"
+                            Grid.Column="0"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="格式" />
+                        <TextBlock
+                            x:Name="NowPlayingFormatText"
+                            Grid.Row="1"
+                            Grid.Column="1"
+                            Text="—" />
+                        <TextBlock
+                            Grid.Row="2"
+                            Grid.Column="0"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="位置" />
+                        <TextBlock
+                            x:Name="NowPlayingLocationText"
+                            Grid.Row="2"
+                            Grid.Column="1"
+                            MaxLines="1"
+                            Text="—"
+                            TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

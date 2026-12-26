@@ -37,6 +37,17 @@ public sealed class TrackItem : INotifyPropertyChanged
 
     public string Extension { get; }
 
+    public string Initial
+    {
+        get
+        {
+            var character = Title.FirstOrDefault(value => !char.IsWhiteSpace(value));
+            return character == default
+                ? "M"
+                : char.ToUpperInvariant(character).ToString();
+        }
+    }
+
     public ImageSource? CoverImage
     {
         get => _coverImage;
