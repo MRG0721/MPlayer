@@ -1,7 +1,6 @@
 // Copyright 2026 MRG0721
 // SPDX-License-Identifier: Apache-2.0
 
-using System.Reflection;
 using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -21,7 +20,6 @@ using Windows.Foundation;
 using Windows.Graphics;
 using Windows.Storage;
 using Windows.Storage.Pickers;
-using Windows.System;
 using Windows.UI;
 using Windows.UI.ViewManagement;
 using WinRT.Interop;
@@ -30,15 +28,10 @@ namespace MPlayer;
 
 public sealed partial class MainWindow : Window
 {
-    private static readonly Uri _githubRepositoryUri =
-        new("https://github.com/MRG0721/MPlayer");
-
     private const double VerticalPageSlideDistance = 140;
     private const double HorizontalPageSlideDistance = 160;
     private const double VerticalPageTransitionDurationMilliseconds = 350;
     private const double HorizontalPageTransitionDurationMilliseconds = 400;
-    private const double LicenseDocumentSlideDistance = 20;
-    private const double LicenseDocumentTransitionDurationMilliseconds = 350;
     private const double MotionEasingExponent = 10;
     private const double MouseWheelNotchDelta = 120;
 
@@ -55,7 +48,6 @@ public sealed partial class MainWindow : Window
     private int _infoBarVersion;
     private string _currentPage = "library";
     private Storyboard? _pageTransitionStoryboard;
-    private Storyboard? _licenseDocumentStoryboard;
 
     private enum PageTransitionDirection
     {
@@ -71,6 +63,11 @@ public sealed partial class MainWindow : Window
         _uiSettings = new UISettings();
         InitializeComponent();
         ShowOnlyPageInHost(LibraryPage);
+        AboutPage.BackRequested += AboutPage_BackRequested;
+        AboutPage.OpenSourceLicensesRequested +=
+            AboutPage_OpenSourceLicensesRequested;
+        AboutPage.ErrorOccurred += AboutPage_ErrorOccurred;
+        LicensesPage.BackRequested += LicensesPage_BackRequested;
         _accentOptions = AccentColorPalette.CreatePresetOptions();
         AccentColorItemsControl.ItemsSource = _accentOptions;
 #if WATERMARK_ENABLED
@@ -91,10 +88,6 @@ public sealed partial class MainWindow : Window
         AppWindow.Resize(new SizeInt32(1180, 780));
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
 
-        LicenseList.ItemsSource = LicenseRegistry.Documents;
-        LicenseList.SelectedIndex = 0;
-        UpdateLicenseDocument(animate: false);
-        UpdateAboutVersion();
         UpdateSystemAccentBrush();
         UpdateAppearancePage();
 
@@ -127,11 +120,6 @@ public sealed partial class MainWindow : Window
         ApplyTransparency();
         UpdateAppearancePage();
         UpdateClip(PageHost, PageHost.ActualWidth, PageHost.ActualHeight);
-        UpdateClip(LicensesBody, LicensesBody.ActualWidth, LicensesBody.ActualHeight);
-        UpdateClip(
-            LicenseDocumentViewport,
-            LicenseDocumentViewport.ActualWidth,
-            LicenseDocumentViewport.ActualHeight);
         UpdateResponsiveLayout(
             RootGrid.ActualWidth,
             RootGrid.ActualHeight,
@@ -163,7 +151,7 @@ public sealed partial class MainWindow : Window
             UiSettings_AdvancedEffectsEnabledChanged;
         _uiSettings.ColorValuesChanged -= UiSettings_ColorValuesChanged;
         StopPageTransition();
-        StopLicenseDocumentTransition();
+        LicensesPage.StopAndResetDocumentTransition();
         ViewModel.SaveState();
         ViewModel.Dispose();
     }
@@ -236,8 +224,7 @@ public sealed partial class MainWindow : Window
         }
 
         StopPageTransition();
-        StopLicenseDocumentTransition();
-        ResetLicenseDocumentContent();
+        LicensesPage.StopAndResetDocumentTransition();
         ResetPageVisual(LibraryPage);
         ResetPageVisual(NowPlayingPage);
         ResetPageVisual(SettingsPage);
@@ -385,94 +372,30 @@ public sealed partial class MainWindow : Window
         ShowPage("settings", PageTransitionDirection.Right);
     }
 
-    private void AboutBackButton_Click(object sender, RoutedEventArgs e)
+    private void AboutPage_BackRequested()
     {
         ShowPage("settings", PageTransitionDirection.Right);
     }
 
-    private void OpenSourceLicensesButton_Click(object sender, RoutedEventArgs e)
+    private void AboutPage_OpenSourceLicensesRequested()
     {
         ShowPage("licenses", PageTransitionDirection.Left);
-        if (LicenseList.SelectedIndex < 0)
-        {
-            LicenseList.SelectedIndex = 0;
-        }
-
-        UpdateLicenseDocument(animate: false);
+        LicensesPage.PrepareForDisplay();
     }
 
-    private async void ViewOnGithubButton_Click(object sender, RoutedEventArgs e)
+    private void AboutPage_ErrorOccurred(string message)
     {
-        try
-        {
-            if (!await Launcher.LaunchUriAsync(_githubRepositoryUri))
-            {
-                ShowInfo("无法打开浏览器。", InfoBarSeverity.Error);
-            }
-        }
-        catch (Exception exception)
-        {
-            AppLog.Error("Unable to open GitHub repository.", exception);
-            ShowInfo("无法打开浏览器。", InfoBarSeverity.Error);
-        }
+        ShowInfo(message, InfoBarSeverity.Error);
     }
 
-    private void LicensesBackButton_Click(object sender, RoutedEventArgs e)
+    private void LicensesPage_BackRequested()
     {
         ShowPage("about", PageTransitionDirection.Right);
-    }
-
-    private void LicenseList_SelectionChanged(
-        object sender,
-        SelectionChangedEventArgs e)
-    {
-        UpdateLicenseDocument(animate: LicensesPage.Visibility == Visibility.Visible);
-    }
-
-    private void UpdateLicenseDocument(bool animate)
-    {
-        if (LicenseList.SelectedItem is not LicenseDocument document)
-        {
-            return;
-        }
-
-        LicenseDocumentTitle.Text = $"{document.Title} · {document.Subtitle}";
-        try
-        {
-            LicenseText.Text = LicenseRegistry.LoadText(document);
-        }
-        catch (Exception exception)
-        {
-            AppLog.Error($"Unable to load embedded license: {document.Id}", exception);
-            LicenseText.Text = "无法加载该内嵌许可证文档。";
-        }
-
-        if (animate && AnimationsEnabled())
-        {
-            PlayLicenseDocumentTransition();
-        }
-        else
-        {
-            StopLicenseDocumentTransition();
-            ResetLicenseDocumentContent();
-        }
     }
 
     private void PageHost_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         UpdateClip(PageHost, e.NewSize.Width, e.NewSize.Height);
-    }
-
-    private void LicensesBody_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        UpdateClip(LicensesBody, e.NewSize.Width, e.NewSize.Height);
-    }
-
-    private void LicenseDocumentViewport_SizeChanged(
-        object sender,
-        SizeChangedEventArgs e)
-    {
-        UpdateClip(LicenseDocumentViewport, e.NewSize.Width, e.NewSize.Height);
     }
 
     private static void UpdateClip(UIElement element, double width, double height)
@@ -547,39 +470,6 @@ public sealed partial class MainWindow : Window
         storyboard.Begin();
     }
 
-    private void PlayLicenseDocumentTransition()
-    {
-        StopLicenseDocumentTransition();
-
-        var transform = EnsureTranslateTransform(LicenseDocumentContent);
-        transform.X = 0;
-        transform.Y = LicenseDocumentSlideDistance;
-
-        var storyboard = new Storyboard();
-        AddDoubleAnimation(
-            storyboard,
-            transform,
-            nameof(TranslateTransform.Y),
-            LicenseDocumentSlideDistance,
-            0,
-            LicenseDocumentTransitionDurationMilliseconds);
-
-        storyboard.Completed += (_, _) =>
-        {
-            if (!ReferenceEquals(_licenseDocumentStoryboard, storyboard))
-            {
-                return;
-            }
-
-            ResetLicenseDocumentContent();
-            storyboard.Stop();
-            _licenseDocumentStoryboard = null;
-        };
-
-        _licenseDocumentStoryboard = storyboard;
-        storyboard.Begin();
-    }
-
     private static (double X, double Y) GetPageTransitionOffset(
         PageTransitionDirection direction) =>
         direction switch
@@ -639,14 +529,6 @@ public sealed partial class MainWindow : Window
         page.Opacity = 1;
     }
 
-    private void ResetLicenseDocumentContent()
-    {
-        var transform = EnsureTranslateTransform(LicenseDocumentContent);
-        transform.X = 0;
-        transform.Y = 0;
-        LicenseDocumentContent.Opacity = 1;
-    }
-
     private void StopPageTransition()
     {
         if (_pageTransitionStoryboard is null)
@@ -656,17 +538,6 @@ public sealed partial class MainWindow : Window
 
         _pageTransitionStoryboard.Stop();
         _pageTransitionStoryboard = null;
-    }
-
-    private void StopLicenseDocumentTransition()
-    {
-        if (_licenseDocumentStoryboard is null)
-        {
-            return;
-        }
-
-        _licenseDocumentStoryboard.Stop();
-        _licenseDocumentStoryboard = null;
     }
 
     private bool AnimationsEnabled()
@@ -679,26 +550,6 @@ public sealed partial class MainWindow : Window
         {
             return true;
         }
-    }
-
-    private void UpdateAboutVersion()
-    {
-        var assembly = typeof(App).Assembly;
-        var informationalVersion = assembly
-            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()
-            ?.InformationalVersion
-            .Split('+', 2)[0];
-
-        if (!string.IsNullOrWhiteSpace(informationalVersion))
-        {
-            AboutVersionText.Text = $"版本 {informationalVersion} · 早期开发阶段";
-            return;
-        }
-
-        var version = assembly.GetName().Version;
-        AboutVersionText.Text = version is null
-            ? "版本 0.1.0.0 · 早期开发阶段"
-            : $"版本 {version.Major}.{version.Minor}.{version.Build} · 早期开发阶段";
     }
 
     private void ThemeModeComboBox_SelectionChanged(

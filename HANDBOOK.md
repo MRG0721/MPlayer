@@ -256,7 +256,7 @@ AlbumTitle: 文件扩展名，例如 FLAC
 
 ## 4. 仓库结构
 
-当前 30 个源码文件（其中水印组件的 2 个文件仅在 `EnableWatermark=true` 时参与编译）：
+当前 35 个源码文件（其中水印组件的 2 个文件仅在 `EnableWatermark=true` 时参与编译）：
 
 ```text
 MPlayer/
@@ -296,6 +296,8 @@ MPlayer/
       │  ├─ TrackEntry.cs
       │  ├─ TrackItem.cs
       │  └─ UserNotification.cs
+      ├─ Resources/
+      │  └─ ControlStyles.xaml
       ├─ Services/
       │  ├─ AppLog.cs
       │  ├─ AppPaths.cs
@@ -305,20 +307,30 @@ MPlayer/
       │  ├─ PlaybackService.cs
       │  ├─ PlaybackStateService.cs
       │  └─ PreferencesService.cs
-      └─ ViewModels/
-         └─ PlayerViewModel.cs
+      ├─ ViewModels/
+      │  └─ PlayerViewModel.cs
+      └─ Views/
+         ├─ AboutPage.xaml
+         ├─ AboutPage.xaml.cs
+         ├─ LicensesPage.xaml
+         └─ LicensesPage.xaml.cs
 ```
 
 当前源码规模（不含生成目录）：
 
 | 文件 | 行数 | 职责 |
 |---|---:|---|
-| `MPlayer.App.csproj` | 94 | 目标框架、版本、依赖、水印条件、许可资源与发布资源规则 |
+| `MPlayer.App.csproj` | 95 | 目标框架、版本、依赖、水印条件、许可资源与发布资源规则 |
 | `app.manifest` | 21 | PerMonitorV2 DPI 与长路径感知 |
-| `MainWindow.xaml` | 1593 | 主窗口、音乐库、正在播放、设置、外观、关于、许可页、控件、样式 |
-| `MainWindow.xaml.cs` | 1590 | UI 同步、选择器、拖放、响应式布局、主题/透明/强调色、页面转场、许可加载、音量滚轮、GitHub 外链、条件水印挂载 |
+| `MainWindow.xaml` | 1298 | 主窗口、音乐库、正在播放、设置、外观页、播放栏、共享控件、页面宿主与样式 |
+| `MainWindow.xaml.cs` | 1441 | UI 同步、选择器、拖放、响应式布局、主题/透明/强调色、页面导航和转场、音量滚轮、条件水印挂载 |
 | `WatermarkOverlay.xaml` | 34 | 水印叠加层视觉样式与倾斜画布 |
 | `WatermarkOverlay.xaml.cs` | 91 | 水印挂载、重复排布、窗口尺寸响应与裁剪 |
+| `ControlStyles.xaml` | 22 | 应用级共享按钮样式（`IconButtonStyle`） |
+| `AboutPage.xaml` | 174 | 独立关于页布局、版本信息和外部入口 |
+| `AboutPage.xaml.cs` | 74 | 版本显示、返回/许可导航事件与 GitHub 外链 |
+| `LicensesPage.xaml` | 129 | 独立许可页列表与文档查看布局 |
+| `LicensesPage.xaml.cs` | 206 | 许可条目加载、文档选择/转场与视口裁剪 |
 | `PlayerViewModel.cs` | 1238 | 播放状态机、队列、切歌、规则、封面缓存调度、主题/透明/主题色状态、滚轮步长、双文件持久化协调 |
 | `LibraryService.cs` | 409 | 文件扫描、音乐库去重、路径安全、`userdata/playlists/library.json` |
 | `LicenseRegistry.cs` | 147 | 17 个许可文档注册、资源读取和文本缓存 |
@@ -341,7 +353,7 @@ MPlayer/
 | `LibraryRoot.cs` | 11 | 音乐库目录根模型 |
 | `TrackEntry.cs` | 15 | 音乐库持久化曲目条目 |
 | `TrackData.cs` | 13 | 运行时曲目数据模型 |
-| `App.xaml(.cs)` | 40 | WinUI 应用入口、日志初始化与控件资源 |
+| `App.xaml(.cs)` | 41 | WinUI 应用入口、日志初始化、共享资源合并与控件资源 |
 
 生成目录 `bin/`、`obj/`、`.vs/`、`.dotnet-cli/` 和便携数据 `MPlayerData/` 已在 `.gitignore` 中忽略。
 
@@ -354,12 +366,15 @@ App
 ├─ AppLog
 │  └─ cache/mplayer.log
 └─ MainWindow (XAML + code-behind)
-   ├─ NavigationView / LibraryPage
-   ├─ NavigationView / NowPlayingPage
-   ├─ SettingsPage
-   │  ├─ AppearancePage
-   │  └─ AboutPage
-   │     └─ LicensesPage / GitHub 外部链接入口
+   ├─ NavigationView / PageHost
+   │  ├─ LibraryPage（MainWindow 内联）
+   │  ├─ NowPlayingPage（MainWindow 内联）
+   │  ├─ SettingsPage（MainWindow 内联）
+   │  │  └─ AppearancePage（MainWindow 内联）
+   │  ├─ AboutPage（Views/AboutPage）
+   │  │  └─ GitHub 外部链接入口
+   │  └─ LicensesPage（Views/LicensesPage）
+   │     └─ LicenseRegistry
    ├─ PlayerBar
    ├─ WatermarkOverlay (UserControl，预发布版本启用)
    │  └─ 45° 半透明 “testing” 水印
@@ -377,8 +392,6 @@ App
       │  └─ userdata/config/autoexec.json
       ├─ CoverCacheService
       │  └─ cache/covers/<TrackID>
-      ├─ LicenseRegistry
-      │  └─ 内嵌许可证/声明资源
       └─ 封面任务
          ├─ cache/covers/<TrackID>
          └─ StorageFile.GetThumbnailAsync
@@ -388,6 +401,9 @@ App
 
 - `MainWindow.xaml`：声明式视觉结构。
 - `MainWindow.xaml.cs`：只做 UI 编排和平台入口，不直接管理音频。
+- `Resources/ControlStyles.xaml`：应用级共享控件样式；当前提供 `IconButtonStyle`，由 `App.xaml` 合并，供主窗口和独立页面共同使用。
+- `Views/AboutPage`：独立关于页 `UserControl`，自己处理版本显示、GitHub 外链和导航请求事件，不直接操作 `MainWindow`。
+- `Views/LicensesPage`：独立许可页 `UserControl`，自己管理 17 个许可条目、文档加载、视口裁剪和许可内容转场，只通过返回事件通知宿主。
 - `WatermarkOverlay`：独立水印组件，自包含样式、排布与尺寸响应；仅在 `EnableWatermark=true` 时参与编译，不读写播放器状态，也不拦截输入。
 - `PlayerViewModel`：播放器业务状态、队列和状态机。
 - `PlaybackService`：只封装 `MediaPlayer`。
@@ -409,7 +425,7 @@ App
 - `PlayerViewModel` 通过 `StateChanged`、`LibraryChanged`、`Notification` 事件通知窗口。
 - `MainWindow.UpdateUiState()`、`UpdateLibraryLayout()` 和 `UpdateAppearancePage()` 直接操作命名控件。
 
-这种模式代码量较小、行为直观，但窗口代码后置较大；目前只有水印拆为独立 `UserControl`，设置、外观、关于、许可、音乐库和正在播放仍内联在 `MainWindow.xaml`，后续建议继续拆分页面或迁移到 MVVM 工具包。
+这种模式代码量较小、行为直观，但窗口代码后置仍较大；目前水印、关于和许可已拆为独立 `UserControl`，音乐库、正在播放、设置、外观和底部播放栏仍内联在 `MainWindow.xaml`，后续继续逐步拆分。
 
 ---
 
@@ -427,8 +443,8 @@ App
 
 1. 先创建 `PlayerViewModel`。
 2. 创建 `UISettings` 并调用 `InitializeComponent()`。
-3. 只将音乐库页面挂载到 `PageHost`，初始化 36 个主题色选项与外观控件。
-4. 订阅 ViewModel 事件和系统透明效果/强调色变化事件。
+3. 只将音乐库页面挂载到 `PageHost`，初始化 36 个主题色选项与外观控件；构造 `AboutPage` 和 `LicensesPage` 时分别初始化版本信息与 17 个许可条目。
+4. 订阅 ViewModel 事件、关于/许可页的导航和错误事件，以及系统透明效果/强调色变化事件。
 5. 设置 `MicaBackdrop`，类型为 `MicaKind.Base`。
 6. 开启自定义标题栏：
    - `ExtendsContentIntoTitleBar=true`
@@ -777,6 +793,7 @@ PaneFooter：
 
 `AboutPage`：
 
+- 实现于 `src/MPlayer.App/Views/AboutPage.xaml(.cs)`，是独立 `UserControl`。
 - 作为设置子页，顶部提供返回设置按钮。
 - 72×72 应用图标。
 - MPlayer、产品说明、`0.1.0-alpha.4` 信息版本和早期开发阶段标识。
@@ -787,11 +804,13 @@ PaneFooter：
 
 `LicensesPage`：
 
+- 实现于 `src/MPlayer.App/Views/LicensesPage.xaml(.cs)`，是独立 `UserControl`。
 - 顶部返回按钮和标题“开放源代码许可”。
 - 左侧 `LicenseList`：17 个许可/声明文档。
 - 右侧 `LicenseText`：只读、可选择、自动换行、等宽字体的文本查看区。
 - 大体积 Notice（>300KB）按选择加载并缓存于内存。
 - 16 项许可文本来自程序集嵌入资源，另 1 项为 `LicenseRegistry` 内联参考文本；不读取外部文件，也不发起网络请求。
+- 列表数据源、文档切换、`LicensesBody`/`LicenseDocumentViewport` 裁剪和 `LicenseDocumentContent` 20 DIP 转场均由页面自身维护；主窗口只负责页面级导航和 `PageHost` 生命周期。
 
 ### 7.12 水印叠加层
 
@@ -819,7 +838,7 @@ PaneFooter：
 
 以上方向、位移、时长、缓动、全不透明进入、无固定延迟、前台单页挂载、Storyboard 停止和裁切要求作为强制规范。
 
-`PageHost.Children` 在任意时刻只挂载当前前台页面。切出页面会先停止关联动画、复位透明度和位移、设为 `Collapsed`，再从 `PageHost` 中移除，使其退出布局、渲染、命中测试和无障碍树；再次进入时先写入起始偏移，再重新挂载并启动转场，避免首帧闪出终态。由于当前页面仍在 `MainWindow.xaml` 中内联声明并由 `x:Name` 字段持有，移除可视化树释放的是页面布局与合成资源，而不是销毁托管页面对象本身。
+`PageHost.Children` 在任意时刻只挂载当前前台页面。切出页面会先停止关联动画、复位透明度和位移、设为 `Collapsed`，再从 `PageHost` 中移除，使其退出布局、渲染、命中测试和无障碍树；再次进入时先写入起始偏移，再重新挂载并启动转场，避免首帧闪出终态。页面对象仍由 `MainWindow.xaml` 中的 `x:Name` 字段持有，移除可视化树释放的是页面布局与合成资源，而不是销毁托管页面对象本身。许可内容转场由 `LicensesPage` 自己停止、复位并在页面重新显示时重建；`AboutPage` 和 `LicensesPage` 已经是独立 `UserControl`，其余页面暂仍内联在 `MainWindow.xaml`。
 
 ---
 
@@ -1993,10 +2012,10 @@ artifacts/
 脚本会：
 
 1. 读取 `MPlayer.App.csproj` 中的 `Version` 并用于目录和 ZIP 命名。
-2. 执行 .NET 与 Windows App SDK 双重自包含发布，并通过 csproj 的 `CopyWinUIResourcesToPublish` 目标补齐发布流程遗漏的项目 XBF/PRI 资源。
+2. 执行 .NET 与 Windows App SDK 双重自包含发布，并通过 csproj 的 `CopyWinUIResourcesToPublish` 目标补齐发布流程遗漏的项目 XBF/PRI 资源；XBF 按相对目录复制，当前覆盖根目录、`Controls/`、`Resources/` 和 `Views/`。
 3. 删除所有 `.pdb` 和可能出现的 `MPlayerData/`。
 4. 复制 `README.md` 到发布目录，并保留 `LICENSE`、`NOTICE`、`THIRD-PARTY-NOTICES/`。
-5. 校验 `MPlayer.exe`、核心运行时文件、`App.xbf`、`MainWindow.xbf`、`MPlayer.pri`（预发布版还包含 `Controls\WatermarkOverlay.xbf`）、`includedFrameworks` 及对应版本的 .NET Runtime 许可证/第三方声明。
+5. 校验 `MPlayer.exe`、核心运行时文件、`App.xbf`、`MainWindow.xbf`、`Resources\ControlStyles.xbf`、`Views\AboutPage.xbf`、`Views\LicensesPage.xbf`、`MPlayer.pri`（预发布版还包含 `Controls\WatermarkOverlay.xbf`）、`includedFrameworks` 及对应版本的 .NET Runtime 许可证/第三方声明。
 6. 以单一顶层目录压缩 ZIP，并生成 LF 换行的 SHA-256 校验文件。
 
 `artifacts/` 已被 `.gitignore` 忽略，不提交到仓库。水印仍由 `Version` 自动决定：当前 `0.1.0-alpha.4` 为预发布版本，构建/发布时自动包含水印；正式稳定版不包含。
@@ -2011,10 +2030,12 @@ artifacts/
 
 主要改动位置：
 
-- 布局、控件、资源：`MainWindow.xaml`
-- UI 同步：`MainWindow.xaml.cs`
+- 主窗口、剩余页面和播放栏：`MainWindow.xaml(.cs)`
+- 独立关于页：`Views/AboutPage.xaml(.cs)`
+- 独立许可页与许可内容转场：`Views/LicensesPage.xaml(.cs)`
+- 共享控件样式：`Resources/ControlStyles.xaml`（由 `App.xaml` 合并）
 - 主题色条目与色板模型：`Models/AccentColorOption.cs`、`Models/AccentColorPalette.cs`
-- 页面/许可内容转场：见 7.13 页面与许可内容转场
+- 页面级转场：`MainWindow.xaml.cs`；许可内容转场：`Views/LicensesPage.xaml.cs`；规则见 7.13 页面与许可内容转场
 - 水印样式与排布：`Controls/WatermarkOverlay.xaml(.cs)`；不要在 `MainWindow` 内复制水印常量或样式
 - 水印构建开关：`MPlayer.App.csproj` 的 `Version` 预发布检测、`EnableWatermark` 显式覆盖、`WATERMARK_ENABLED` 及 `Page`/`Compile Remove` 规则
 - 状态与业务：`PlayerViewModel.cs`
@@ -2361,6 +2382,17 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - 窗口和服务类中的私有静态字段统一为 `_camelCase` 命名。
 - 本项不改变界面、持久化格式、播放规则或用户可见行为；Debug x64 与 Release x64 构建通过。
 
+### 18.18 拆分 AboutPage 与 LicensesPage（0.1.0-alpha.4）
+
+- 新增 `Views/AboutPage.xaml(.cs)` 和 `Views/LicensesPage.xaml(.cs)`，两个页面改为独立 `UserControl`。
+- `MainWindow` 不再内联关于和许可页标记，也不再直接维护许可列表、文档加载、GitHub 外链或许可内容转场；只保留导航、`PageHost` 挂载和页面级转场协调。
+- 关于页自己显示程序集信息版本、发出返回/打开许可事件，并负责 GitHub 外链；许可页自己管理 17 个条目、文档加载、`LicensesBody`/`LicenseDocumentViewport` 裁剪和 20 DIP/350ms 文档内容转场。
+- 共享 `IconButtonStyle` 移入 `Resources/ControlStyles.xaml`，由 `App.xaml` 合并，主窗口和独立页面共用。
+- `CopyWinUIResourcesToPublish` 改为按相对目录复制所有项目生成的 XBF，并在稳定版显式排除水印 XBF；`Package-Portable.ps1` 同步校验 `Resources\ControlStyles.xbf`、`Views\AboutPage.xbf` 和 `Views\LicensesPage.xbf`。
+- Debug x64、Release x64 构建通过。
+- 预发布发布验证：输出包含根目录、`Controls/`、`Resources/`、`Views/` XBF 以及 `MPlayer.pri`；稳定版 `Version=0.1.0` 发布验证包含页面/资源 XBF 且不包含 `Controls\WatermarkOverlay.xbf`。
+- UI Automation 验证：设置 → 关于显示 `版本 0.1.0-alpha.4 · 早期开发阶段`；打开许可页后 17 个许可条目可见，首项显示 `MPlayer · Apache License 2.0` 并加载完整文本，选择第二项更新为 `MPlayer · NOTICE`；关于页在许可页激活时已从可视化树卸载，返回关于和设置均正常。
+
 ---
 
 ## 19. 已知限制与技术债
@@ -2416,12 +2448,12 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 
 ### 19.5 代码结构边界
 
-- `MainWindow.xaml` 和 `MainWindow.xaml.cs` 较大；除水印已独立为 `WatermarkOverlay` 外，其余页面尚未拆成独立 `UserControl`。
+- `MainWindow.xaml` 和 `MainWindow.xaml.cs` 仍较大；水印、关于页和许可页已拆为独立 `UserControl`，音乐库、正在播放、设置、外观和底部播放栏尚未拆分。
 - ViewModel 不使用 `INotifyPropertyChanged`，UI 通过集中事件手动同步。
 - 无自动化单元测试或集成测试工程。
 - 初始焦点曾出现落在 NavigationView 折叠按钮并显示焦点框的问题；当前保留 `InitialFocusSink` 及延迟聚焦逻辑，但该方案依赖 WinUI 内部焦点时序，换控件版本后应重新验证。
 - `LibraryChanged` 和 `StateChanged` 可能在同一操作中触发多次 UI 更新；当前曲库规模下可接受。
-- 当前 .NET 11 + Windows App SDK 2.7.2 的 unpackaged `Publish` 会遗漏项目生成的 `*.xbf` 与 `MPlayer.pri`；必须保留 `CopyWinUIResourcesToPublish` 目标，并在发布后重新验证文件与启动。
+- 当前 .NET 11 + Windows App SDK 2.7.2 的 unpackaged `Publish` 会遗漏项目生成的 `*.xbf` 与 `MPlayer.pri`；必须保留 `CopyWinUIResourcesToPublish` 目标按相对目录补齐，并在发布后重新验证页面/资源 XBF 与启动。
 
 ### 19.6 发布边界
 
@@ -2818,6 +2850,16 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - 窗口、持久化、许可和日志等类中的私有静态字段统一为 `_camelCase`。
 - 源码结构、模型职责与验证记录同步到本手册；不改变用户可见行为和数据格式。
 
+### 阶段十三：v0.1.0-alpha.4 拆分关于与许可页面
+
+实现：
+
+- 新增 `Views/AboutPage.xaml(.cs)` 和 `Views/LicensesPage.xaml(.cs)`，将关于页和许可页从 `MainWindow` 拆为独立 `UserControl`。
+- 关于页接管版本显示、GitHub 外链和导航事件；许可页接管 17 个文档的列表、加载、裁剪与内容转场。
+- 将共享 `IconButtonStyle` 提取到 `Resources/ControlStyles.xaml`，由应用级资源统一加载。
+- 扩展 unpackaged 发布 XBF 复制规则和打包校验，覆盖新增的 `Resources/`、`Views/` 产物，同时保持稳定版不携带水印 XBF。
+- 完成 Debug/Release 构建、预发布/稳定版发布目录检查及关于/许可页 UI Automation 验证。
+
 ---
 
 ## 22. 常见问题
@@ -2952,7 +2994,7 @@ WinUI `InfoBar` 默认 Informational 背景自带 alpha，和页面内容叠加�
 
 ### 第一优先级：质量与结构
 
-- 把 `LibraryPage`、`NowPlayingPage`、`SettingsPage`、`AppearancePage`、`AboutPage`、`LicensesPage`、`PlayerBar` 拆成独立 `UserControl`，并明确生命周期/卸载边界。
+- 继续把 `LibraryPage`、`NowPlayingPage`、`SettingsPage`、`AppearancePage` 和 `PlayerBar` 拆成独立 `UserControl`；关于页和许可页已经完成拆分。
 - 增加 `PlayerViewModel` 自动化测试或纯逻辑 `QueueController`。
 - 为 `PlayerViewModel` 引入显式接口和可注入播放后端。
 - 为 `volumeWheelStepPercent` 接入设置 UI；当前配置字段和 `SetVolumeWheelStepPercent(double)` 接口已就绪。
@@ -3100,9 +3142,13 @@ THIRD-PARTY-NOTICES/*.txt（不含 SHA256SUMS.txt）
 |---|---|
 | 改全局代码风格 | `.editorconfig` |
 | 改模型类型定义 | `src/MPlayer.App/Models/*.cs` |
-| 改布局/视觉 | `src/MPlayer.App/MainWindow.xaml` |
-| 改 UI 事件/窗口行为 | `src/MPlayer.App/MainWindow.xaml.cs` |
-| 改页面/许可转场 | `src/MPlayer.App/MainWindow.xaml.cs` 另见 7.13 页面与许可内容转场 |
+| 改主窗口、播放栏或剩余内联页面布局 | `src/MPlayer.App/MainWindow.xaml` |
+| 改窗口或剩余内联页面 UI 行为 | `src/MPlayer.App/MainWindow.xaml.cs` |
+| 改独立关于页与 GitHub 外链 | `src/MPlayer.App/Views/AboutPage.xaml(.cs)` |
+| 改独立许可页与许可内容加载 | `src/MPlayer.App/Views/LicensesPage.xaml(.cs)` |
+| 改共享控件样式 | `src/MPlayer.App/Resources/ControlStyles.xaml` |
+| 改页面级转场 | `src/MPlayer.App/MainWindow.xaml.cs` 另见 7.13 页面与许可内容转场 |
+| 改许可内容转场 | `src/MPlayer.App/Views/LicensesPage.xaml.cs` 另见 7.13 页面与许可内容转场 |
 | 改主题色预设/颜色解析 | `src/MPlayer.App/Models/AccentColorPalette.cs` |
 | 改外观模式/透明效果/强调色 | `MainWindow.xaml(.cs)` + `PlayerViewModel.cs` + `AppPreferences.cs` + `PreferencesService.cs` |
 | 改右下角 InfoBar 样式 | `src/MPlayer.App/MainWindow.xaml` |
