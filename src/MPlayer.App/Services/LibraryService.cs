@@ -34,13 +34,18 @@ public sealed class LibraryService
 
     public LibraryService()
     {
-        _statePath = Path.Combine(AppPaths.DataDirectory, "library.json");
+        _statePath = AppPaths.LibraryPath;
+        if (!File.Exists(_statePath))
+        {
+            SaveState();
+        }
     }
 
     public IReadOnlyList<TrackData> Restore()
     {
+        var stateFileExisted = File.Exists(_statePath);
         _state = LoadState();
-        var changed = false;
+        var changed = !stateFileExisted;
         var validRoots = new List<LibraryRoot>();
 
         foreach (var root in _state.Roots)

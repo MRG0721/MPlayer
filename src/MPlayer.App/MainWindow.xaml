@@ -31,6 +31,29 @@
                 <Setter Property="FontSize" Value="18" />
             </Style>
 
+            <Style
+                x:Key="VolumeIconButtonStyle"
+                TargetType="Button"
+                BasedOn="{StaticResource IconButtonStyle}">
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <ContentPresenter
+                                Padding="{TemplateBinding Padding}"
+                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                AutomationProperties.AccessibilityView="Raw"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}"
+                                Foreground="{TemplateBinding Foreground}" />
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
             <Style x:Key="IconToggleButtonStyle" TargetType="ToggleButton">
                 <Setter Property="Width" Value="32" />
                 <Setter Property="Height" Value="32" />
@@ -1087,7 +1110,7 @@
                                         HorizontalAlignment="Center"
                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                         Style="{StaticResource CaptionTextBlockStyle}"
-                                        Text="版本 0.1.0-alpha.2 · 早期开发阶段" />
+                                        Text="版本 0.1.0-alpha.3 · 早期开发阶段" />
                                 </StackPanel>
 
                                 <Border
@@ -1491,7 +1514,8 @@
                     <Button
                         x:Name="MuteButton"
                         Click="MuteButton_Click"
-                        Style="{StaticResource IconButtonStyle}"
+                        PointerWheelChanged="VolumeControl_PointerWheelChanged"
+                        Style="{StaticResource VolumeIconButtonStyle}"
                         ToolTipService.ToolTip="静音">
                         <SymbolIcon
                             x:Name="VolumeSymbolIcon"
@@ -1504,6 +1528,7 @@
                         IsThumbToolTipEnabled="False"
                         Maximum="1"
                         Minimum="0"
+                        PointerWheelChanged="VolumeControl_PointerWheelChanged"
                         StepFrequency="0.01"
                         ValueChanged="VolumeSlider_ValueChanged" />
                     <TextBlock

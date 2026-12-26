@@ -7,6 +7,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using MPlayer.Models;
@@ -39,6 +40,7 @@ public sealed partial class MainWindow : Window
     private const double LicenseDocumentSlideDistance = 20;
     private const double LicenseDocumentTransitionDurationMilliseconds = 350;
     private const double MotionEasingExponent = 10;
+    private const double MouseWheelNotchDelta = 120;
 
     private readonly UISettings _uiSettings;
     private readonly IReadOnlyList<AccentColorOption> _accentOptions;
@@ -1312,6 +1314,37 @@ public sealed partial class MainWindow : Window
     private void MuteButton_Click(object sender, RoutedEventArgs e)
     {
         ViewModel.ToggleMute();
+    }
+
+    private void VolumeControl_PointerWheelChanged(
+        object sender,
+        PointerRoutedEventArgs e)
+    {
+        if (!ViewModel.HasTracks || sender is not UIElement element)
+        {
+            return;
+        }
+
+        var delta = e.GetCurrentPoint(element).Properties.MouseWheelDelta;
+        if (delta == 0)
+        {
+            return;
+        }
+
+        var wheelStep = ViewModel.VolumeWheelStepPercent / 100;
+        if (wheelStep <= 0)
+        {
+            e.Handled = true;
+            return;
+        }
+
+        var steps = delta / MouseWheelNotchDelta;
+        var targetVolume = Math.Clamp(
+            Math.Round(ViewModel.Volume + steps * wheelStep, 6),
+            0,
+            1);
+        ViewModel.SetVolume(targetVolume);
+        e.Handled = true;
     }
 
     private void SeekSlider_ValueChanged(

@@ -19,7 +19,9 @@ public sealed class PlayerViewModel : IDisposable
     private readonly DispatcherQueue _dispatcher;
     private readonly LibraryService _libraryService;
     private readonly PlaybackService _playbackService;
-    private readonly StateService _stateService;
+    private readonly PlaybackStateService _playbackStateService;
+    private readonly PreferencesService _preferencesService;
+    private readonly CoverCacheService _coverCacheService;
     private readonly ObservableCollection<TrackItem> _tracks = [];
     private readonly ObservableCollection<TrackItem> _filteredTracks = [];
     private readonly HashSet<string> _shuffleHistory = new(StringComparer.Ordinal);
@@ -42,6 +44,8 @@ public sealed class PlayerViewModel : IDisposable
     private bool _handlingMediaEnded;
     private bool _transparencyEnabled = true;
     private double _volume;
+    private double _volumeWheelStepPercent =
+        AppPreferences.DefaultVolumeWheelStepPercent;
     private RepeatMode _repeatMode;
     private AppThemeMode _themeMode;
     private string? _accentColorHex;
@@ -57,18 +61,23 @@ public sealed class PlayerViewModel : IDisposable
             ?? throw new InvalidOperationException("PlayerViewModel must be created on the UI thread.");
         _libraryService = new LibraryService();
         _playbackService = new PlaybackService();
-        _stateService = new StateService();
+        _playbackStateService = new PlaybackStateService();
+        _preferencesService = new PreferencesService();
+        _coverCacheService = new CoverCacheService();
 
-        var savedState = _stateService.Load();
-        _repeatMode = savedState.RepeatMode;
-        _shuffle = savedState.Shuffle;
-        _volume = Math.Clamp(savedState.Volume, 0, 1);
-        _isMuted = savedState.IsMuted;
-        _themeMode = savedState.ThemeMode;
-        _transparencyEnabled = savedState.TransparencyEnabled;
-        _accentColorHex = AccentColorPalette.NormalizeHex(savedState.AccentColorHex);
-        SavedCurrentTrackId = savedState.CurrentTrackId;
-        SavedPosition = TimeSpan.FromSeconds(Math.Max(0, savedState.PositionSeconds));
+        var playbackState = _playbackStateService.Load();
+        var preferences = _preferencesService.Load();
+        _repeatMode = preferences.RepeatMode;
+        _shuffle = preferences.Shuffle;
+        _volume = Math.Clamp(preferences.Volume, 0, 1);
+        _isMuted = preferences.IsMuted;
+        _volumeWheelStepPercent = NormalizeVolumeWheelStepPercent(
+            preferences.VolumeWheelStepPercent);
+        _themeMode = preferences.ThemeMode;
+        _transparencyEnabled = preferences.TransparencyEnabled;
+        _accentColorHex = AccentColorPalette.NormalizeHex(preferences.AccentColorHex);
+        SavedCurrentTrackId = playbackState.CurrentTrackId;
+        SavedPosition = TimeSpan.FromSeconds(Math.Max(0, playbackState.PositionSeconds));
 
         _playbackService.Volume = _volume;
         _playbackService.IsMuted = _isMuted;
@@ -112,6 +121,8 @@ public sealed class PlayerViewModel : IDisposable
     public bool Shuffle => _shuffle;
 
     public double Volume => _volume;
+
+    public double VolumeWheelStepPercent => _volumeWheelStepPercent;
 
     public RepeatMode RepeatMode => _repeatMode;
 
@@ -183,8 +194,15 @@ public sealed class PlayerViewModel : IDisposable
             var startAt = string.Equals(current.Id, SavedCurrentTrackId, StringComparison.Ordinal)
                 ? SavedPosition
                 : TimeSpan.Zero;
-            QueueCoverLoads(_tracks, current);
-            await SelectTrackAsync(current, autoplay: false, startAt);
+            QueueCoverLoads(
+                _tracks,
+                current,
+                allowShellFallback: false);
+            await SelectTrackAsync(
+                current,
+                autoplay: false,
+                startAt,
+                allowShellFallback: false);
         }
         else
         {
@@ -225,7 +243,7 @@ public sealed class PlayerViewModel : IDisposable
             StateChanged?.Invoke();
         }
 
-        SaveState();
+        SavePlaybackState();
         return addedItems.Length;
     }
 
@@ -256,7 +274,7 @@ public sealed class PlayerViewModel : IDisposable
             StateChanged?.Invoke();
         }
 
-        SaveState();
+        SavePlaybackState();
         return addedItems.Length;
     }
 
@@ -295,7 +313,7 @@ public sealed class PlayerViewModel : IDisposable
         }
         else
         {
-            SaveState();
+            SavePlaybackState();
         }
 
         return true;
@@ -308,7 +326,7 @@ public sealed class PlayerViewModel : IDisposable
         _filteredTracks.Clear();
         _shuffleHistory.Clear();
         StopAndClearSource();
-        SaveState();
+        SavePlaybackState();
         LibraryChanged?.Invoke();
         StateChanged?.Invoke();
     }
@@ -316,7 +334,8 @@ public sealed class PlayerViewModel : IDisposable
     public async Task SelectTrackAsync(
         TrackItem track,
         bool autoplay,
-        TimeSpan? startAt = null)
+        TimeSpan? startAt = null,
+        bool allowShellFallback = true)
     {
         if (!_tracks.Contains(track))
         {
@@ -329,7 +348,7 @@ public sealed class PlayerViewModel : IDisposable
             targetStart = TimeSpan.Zero;
         }
 
-        _ = EnsureCoverAsync(track);
+        _ = EnsureCoverAsync(track, allowShellFallback);
 
         if (ReferenceEquals(_currentTrack, track)
             && string.Equals(_sourceTrackId, track.Id, StringComparison.Ordinal))
@@ -347,7 +366,7 @@ public sealed class PlayerViewModel : IDisposable
                 _playbackService.Play();
             }
 
-            SaveState();
+            SavePlaybackState();
             StateChanged?.Invoke();
             return;
         }
@@ -486,7 +505,7 @@ public sealed class PlayerViewModel : IDisposable
         if (_position > TimeSpan.FromSeconds(3))
         {
             SetPlaybackPosition(TimeSpan.Zero);
-            SaveState();
+            SavePlaybackState();
             return;
         }
 
@@ -517,7 +536,7 @@ public sealed class PlayerViewModel : IDisposable
         SetPlaybackPosition(target);
         if (DateTimeOffset.UtcNow - _lastStateSaveAt >= TimeSpan.FromMilliseconds(350))
         {
-            SaveState();
+            SavePlaybackState();
         }
 
         StateChanged?.Invoke();
@@ -541,7 +560,7 @@ public sealed class PlayerViewModel : IDisposable
         }
 
         SetPlaybackPosition(target);
-        SaveState();
+        SavePlaybackState();
         StateChanged?.Invoke();
     }
 
@@ -552,7 +571,20 @@ public sealed class PlayerViewModel : IDisposable
         _isMuted = false;
         _playbackService.Volume = clamped;
         _playbackService.IsMuted = false;
-        SaveState();
+        SavePreferences();
+        StateChanged?.Invoke();
+    }
+
+    public void SetVolumeWheelStepPercent(double value)
+    {
+        var normalized = NormalizeVolumeWheelStepPercent(value);
+        if (Math.Abs(_volumeWheelStepPercent - normalized) < 0.000001)
+        {
+            return;
+        }
+
+        _volumeWheelStepPercent = normalized;
+        SavePreferences();
         StateChanged?.Invoke();
     }
 
@@ -560,7 +592,7 @@ public sealed class PlayerViewModel : IDisposable
     {
         _isMuted = !_isMuted;
         _playbackService.IsMuted = _isMuted;
-        SaveState();
+        SavePreferences();
         StateChanged?.Invoke();
     }
 
@@ -568,7 +600,7 @@ public sealed class PlayerViewModel : IDisposable
     {
         _shuffle = !_shuffle;
         _shuffleHistory.Clear();
-        SaveState();
+        SavePreferences();
         StateChanged?.Invoke();
         Notification?.Invoke(new UserNotification(
             _shuffle ? "已开启随机播放" : "已关闭随机播放"));
@@ -583,7 +615,7 @@ public sealed class PlayerViewModel : IDisposable
             _ => RepeatMode.All
         };
 
-        SaveState();
+        SavePreferences();
         StateChanged?.Invoke();
         Notification?.Invoke(new UserNotification(RepeatModeLabel));
     }
@@ -596,7 +628,7 @@ public sealed class PlayerViewModel : IDisposable
         }
 
         _themeMode = mode;
-        SaveState();
+        SavePreferences();
         StateChanged?.Invoke();
     }
 
@@ -608,7 +640,7 @@ public sealed class PlayerViewModel : IDisposable
         }
 
         _transparencyEnabled = enabled;
-        SaveState();
+        SavePreferences();
         StateChanged?.Invoke();
     }
 
@@ -621,30 +653,49 @@ public sealed class PlayerViewModel : IDisposable
         }
 
         _accentColorHex = normalized;
-        SaveState();
+        SavePreferences();
         StateChanged?.Invoke();
     }
 
-    public void SaveState()
+    public void SavePlaybackState()
     {
         if (_disposed)
         {
             return;
         }
 
-        _stateService.Save(new AppPlaybackState
+        _playbackStateService.Save(new AppPlaybackState
         {
             CurrentTrackId = _currentTrack?.Id,
-            PositionSeconds = Math.Max(0, _position.TotalSeconds),
+            PositionSeconds = Math.Max(0, _position.TotalSeconds)
+        });
+        _lastStateSaveAt = DateTimeOffset.UtcNow;
+    }
+
+    public void SavePreferences()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _preferencesService.Save(new AppPreferences
+        {
             RepeatMode = _repeatMode,
             Shuffle = _shuffle,
             Volume = _volume,
             IsMuted = _isMuted,
+            VolumeWheelStepPercent = _volumeWheelStepPercent,
             ThemeMode = _themeMode,
             TransparencyEnabled = _transparencyEnabled,
             AccentColorHex = _accentColorHex
         });
-        _lastStateSaveAt = DateTimeOffset.UtcNow;
+    }
+
+    public void SaveState()
+    {
+        SavePlaybackState();
+        SavePreferences();
     }
 
     public void Dispose()
@@ -682,6 +733,19 @@ public sealed class PlayerViewModel : IDisposable
         LibraryChanged?.Invoke();
     }
 
+    private static double NormalizeVolumeWheelStepPercent(double value)
+    {
+        if (double.IsNaN(value) || double.IsInfinity(value))
+        {
+            return AppPreferences.DefaultVolumeWheelStepPercent;
+        }
+
+        return Math.Clamp(
+            value,
+            AppPreferences.MinimumVolumeWheelStepPercent,
+            AppPreferences.MaximumVolumeWheelStepPercent);
+    }
+
     private async void OnMediaOpened()
     {
         if (_disposed)
@@ -709,7 +773,7 @@ public sealed class PlayerViewModel : IDisposable
             _currentTrack.SetDuration(_duration);
 
             _playbackService.UpdateMetadata(_currentTrack);
-            _ = EnsureCoverAsync(_currentTrack);
+            _ = EnsureCoverAsync(_currentTrack, allowShellFallback: false);
 
             if (_hasPendingSeek)
             {
@@ -778,7 +842,7 @@ public sealed class PlayerViewModel : IDisposable
             SetPlaybackPosition(TimeSpan.Zero);
             _isPlaying = false;
             _playbackService.UpdateTransportStatus(false);
-            SaveState();
+            SavePlaybackState();
             StateChanged?.Invoke();
         }
         finally
@@ -837,7 +901,7 @@ public sealed class PlayerViewModel : IDisposable
             _playbackService.UpdateTransportStatus(isPlaying);
             if (!isPlaying)
             {
-                SaveState();
+                SavePlaybackState();
             }
 
             StateChanged?.Invoke();
@@ -868,7 +932,7 @@ public sealed class PlayerViewModel : IDisposable
 
             if (DateTimeOffset.UtcNow - _lastStateSaveAt >= TimeSpan.FromSeconds(5))
             {
-                SaveState();
+                SavePlaybackState();
             }
 
             StateChanged?.Invoke();
@@ -1011,25 +1075,30 @@ public sealed class PlayerViewModel : IDisposable
 
     private void QueueCoverLoads(
         IEnumerable<TrackItem> tracks,
-        TrackItem? priorityTrack = null)
+        TrackItem? priorityTrack = null,
+        bool allowShellFallback = true)
     {
         if (priorityTrack is not null)
         {
-            _ = EnsureCoverAsync(priorityTrack);
+            _ = EnsureCoverAsync(priorityTrack, allowShellFallback);
         }
 
         foreach (var track in tracks)
         {
             if (!ReferenceEquals(track, priorityTrack))
             {
-                _ = EnsureCoverAsync(track);
+                _ = EnsureCoverAsync(track, allowShellFallback);
             }
         }
     }
 
-    private async Task EnsureCoverAsync(TrackItem track)
+    private async Task EnsureCoverAsync(
+        TrackItem track,
+        bool allowShellFallback = true)
     {
-        if (_disposed || track.HasCover || !_coverLoads.Add(track.Id))
+        if (_disposed
+            || track.HasCover
+            || !_coverLoads.Add(track.Id))
         {
             return;
         }
@@ -1044,6 +1113,33 @@ public sealed class PlayerViewModel : IDisposable
                     || cancellationToken.IsCancellationRequested
                     || track.HasCover
                     || !_tracks.Contains(track))
+                {
+                    return;
+                }
+
+                var cachedCover = await TryLoadCachedCoverAsync(
+                    track,
+                    cancellationToken);
+                if (cachedCover is not null)
+                {
+                    if (_disposed
+                        || cancellationToken.IsCancellationRequested
+                        || !_tracks.Contains(track))
+                    {
+                        return;
+                    }
+
+                    track.SetCover(cachedCover);
+                    AppLog.Info($"Loaded cached cover for {track.FileName}.");
+                    if (ReferenceEquals(track, _currentTrack))
+                    {
+                        StateChanged?.Invoke();
+                    }
+
+                    return;
+                }
+
+                if (!allowShellFallback)
                 {
                     return;
                 }
@@ -1077,6 +1173,10 @@ public sealed class PlayerViewModel : IDisposable
                         return;
                     }
 
+                    await _coverCacheService.SaveThumbnailAsync(
+                        track.Id,
+                        thumbnail,
+                        cancellationToken);
                     track.SetCover(bitmap);
                     AppLog.Info($"Loaded cover for {track.FileName}.");
                     if (ReferenceEquals(track, _currentTrack))
@@ -1100,6 +1200,39 @@ public sealed class PlayerViewModel : IDisposable
         finally
         {
             _coverLoads.Remove(track.Id);
+        }
+    }
+
+    private async Task<BitmapImage?> TryLoadCachedCoverAsync(
+        TrackItem track,
+        CancellationToken cancellationToken)
+    {
+        if (!_coverCacheService.TryGetExistingPath(track.Id, out var cachePath))
+        {
+            return null;
+        }
+
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var file = await StorageFile.GetFileFromPathAsync(cachePath);
+            using var stream = await file.OpenReadAsync();
+            cancellationToken.ThrowIfCancellationRequested();
+            var bitmap = new BitmapImage
+            {
+                DecodePixelWidth = (int)CoverDecodeWidth
+            };
+            await bitmap.SetSourceAsync(stream);
+            return bitmap;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            AppLog.Error($"Unable to load cached cover for {track.FileName}.", exception);
+            return null;
         }
     }
 }

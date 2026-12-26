@@ -10,32 +10,51 @@ public static class AppPaths
 
     public static string DataDirectory => ResolvedDataDirectory.Value;
 
+    public static string CacheDirectory => Path.Combine(DataDirectory, "cache");
+
+    public static string CoversDirectory => Path.Combine(CacheDirectory, "covers");
+
+    public static string LogPath => Path.Combine(CacheDirectory, "mplayer.log");
+
+    public static string PlaybackStatesPath =>
+        Path.Combine(CacheDirectory, "playback-states.json");
+
+    public static string UserDataDirectory => Path.Combine(DataDirectory, "userdata");
+
+    public static string ConfigDirectory => Path.Combine(UserDataDirectory, "config");
+
+    public static string AutoExecPath => Path.Combine(ConfigDirectory, "autoexec.json");
+
+    public static string PlaylistsDirectory => Path.Combine(UserDataDirectory, "playlists");
+
+    public static string LibraryPath => Path.Combine(PlaylistsDirectory, "library.json");
+
     private static string ResolveDataDirectory()
     {
         var localAppData = Environment.GetFolderPath(
             Environment.SpecialFolder.LocalApplicationData);
         var preferred = Path.Combine(localAppData, "MPlayer");
-        if (TryPrepareDirectory(preferred))
+        if (TryPrepareDataRoot(preferred))
         {
             return preferred;
         }
 
         var portable = Path.Combine(AppContext.BaseDirectory, "MPlayerData");
-        if (TryPrepareDirectory(portable))
+        if (TryPrepareDataRoot(portable))
         {
             return portable;
         }
 
         var temporary = Path.Combine(Path.GetTempPath(), "MPlayer");
-        Directory.CreateDirectory(temporary);
+        CreateSubdirectories(temporary);
         return temporary;
     }
 
-    private static bool TryPrepareDirectory(string path)
+    private static bool TryPrepareDataRoot(string path)
     {
         try
         {
-            Directory.CreateDirectory(path);
+            CreateSubdirectories(path);
             var probePath = Path.Combine(path, $".write-test-{Environment.ProcessId}");
             File.WriteAllText(probePath, string.Empty);
             File.Delete(probePath);
@@ -45,5 +64,15 @@ public static class AppPaths
         {
             return false;
         }
+    }
+
+    private static void CreateSubdirectories(string path)
+    {
+        Directory.CreateDirectory(path);
+        Directory.CreateDirectory(Path.Combine(path, "cache"));
+        Directory.CreateDirectory(Path.Combine(path, "cache", "covers"));
+        Directory.CreateDirectory(Path.Combine(path, "userdata"));
+        Directory.CreateDirectory(Path.Combine(path, "userdata", "config"));
+        Directory.CreateDirectory(Path.Combine(path, "userdata", "playlists"));
     }
 }

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using Microsoft.UI.Xaml;
+using MPlayer.Services;
 
 namespace MPlayer;
 
@@ -16,6 +17,8 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        AppDataMigration.MigrateLegacyFiles();
+        AppLog.EnsureLogFile();
         MainWindow = new MainWindow();
         MainWindow.Activate();
     }

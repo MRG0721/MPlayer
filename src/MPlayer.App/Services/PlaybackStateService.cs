@@ -7,7 +7,7 @@ using MPlayer.Models;
 
 namespace MPlayer.Services;
 
-public sealed class StateService
+public sealed class PlaybackStateService
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -18,12 +18,7 @@ public sealed class StateService
         }
     };
 
-    private readonly string _statePath;
-
-    public StateService()
-    {
-        _statePath = Path.Combine(AppPaths.DataDirectory, "playback-state.json");
-    }
+    private readonly string _statePath = AppPaths.PlaybackStatesPath;
 
     public AppPlaybackState Load()
     {
@@ -31,16 +26,25 @@ public sealed class StateService
         {
             if (!File.Exists(_statePath))
             {
-                return new AppPlaybackState();
+                var defaultValue = new AppPlaybackState();
+                Save(defaultValue);
+                return defaultValue;
             }
 
             var json = File.ReadAllText(_statePath);
-            return JsonSerializer.Deserialize<AppPlaybackState>(json, JsonOptions)
-                ?? new AppPlaybackState();
+            var state = JsonSerializer.Deserialize<AppPlaybackState>(json, JsonOptions);
+            if (state is not null)
+            {
+                return state;
+            }
+
+            var fallback = new AppPlaybackState();
+            Save(fallback);
+            return fallback;
         }
         catch (Exception exception)
         {
-            AppLog.Error("Failed to load playback state.", exception);
+            AppLog.Error("Failed to load playback cache state.", exception);
             return new AppPlaybackState();
         }
     }
@@ -49,19 +53,14 @@ public sealed class StateService
     {
         try
         {
-            var directory = Path.GetDirectoryName(_statePath);
-            if (!string.IsNullOrWhiteSpace(directory))
-            {
-                Directory.CreateDirectory(directory);
-            }
-
+            Directory.CreateDirectory(AppPaths.CacheDirectory);
             var temporaryPath = _statePath + ".tmp";
             File.WriteAllText(temporaryPath, JsonSerializer.Serialize(state, JsonOptions));
             File.Move(temporaryPath, _statePath, true);
         }
         catch (Exception exception)
         {
-            AppLog.Error("Failed to save playback state.", exception);
+            AppLog.Error("Failed to save playback cache state.", exception);
         }
     }
 }

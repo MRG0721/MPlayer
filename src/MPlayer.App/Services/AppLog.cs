@@ -7,6 +7,22 @@ public static class AppLog
 {
     private static readonly object Gate = new();
 
+    public static void EnsureLogFile()
+    {
+        try
+        {
+            Directory.CreateDirectory(AppPaths.CacheDirectory);
+            if (!File.Exists(AppPaths.LogPath))
+            {
+                using var _ = File.Create(AppPaths.LogPath);
+            }
+        }
+        catch
+        {
+            // Diagnostics must never prevent the player from starting.
+        }
+    }
+
     public static void Info(string message) => Write("INFO", message);
 
     public static void Error(string message, Exception exception) =>
@@ -16,13 +32,12 @@ public static class AppLog
     {
         try
         {
-            Directory.CreateDirectory(AppPaths.DataDirectory);
-            var logPath = Path.Combine(AppPaths.DataDirectory, "mplayer.log");
+            Directory.CreateDirectory(AppPaths.CacheDirectory);
             var line = $"{DateTimeOffset.Now:O} [{level}] {message}{Environment.NewLine}";
 
             lock (Gate)
             {
-                File.AppendAllText(logPath, line);
+                File.AppendAllText(AppPaths.LogPath, line);
             }
         }
         catch

@@ -1,7 +1,7 @@
 # MPlayer 项目手册
 
-> 文档基准日期：2026-12-25
-> 适用版本：`0.1.0-alpha.2`（早期开发阶段）
+> 文档基准日期：2026-12-26
+> 适用版本：`0.1.0-alpha.3`（早期开发阶段）
 
 本文档是 MPlayer 的全量工程手册，记录当前代码的真实行为、架构、数据格式、构建方式、设计决策、验证记录、已知限制和维护方法。`README.md` 是快速入口，本手册是项目的事实基线。
 
@@ -19,7 +19,7 @@
 8. [交互行为](#8-交互行为)
 9. [播放引擎与队列规则](#9-播放引擎与队列规则)
 10. [音乐库服务](#10-音乐库服务)
-11. [封面即时读取](#11-封面即时读取)
+11. [封面缓存](#11-封面缓存)
 12. [主题、Mica 与标题栏](#12-主题mica-与标题栏)
 13. [数据目录与持久化格式](#13-数据目录与持久化格式)
 14. [日志与错误处理](#14-日志与错误处理)
@@ -94,6 +94,7 @@ MPlayer 是一个面向 Windows 的本地音频播放器，使用纯 WinUI 3、X
 - 上一首、下一首。
 - 拖动进度条跳转。
 - 音量滑块。
+- 鼠标悬停在静音按钮（音量图标）或音量滑块控件上时，可用滚轮调节音量：向上增加、向下降低；每档步长来自 `autoexec.json` 的 `volumeWheelStepPercent`（默认 2%，0 表示禁用）。
 - 静音、取消静音。
 - 列表循环、单曲循环、顺序播放。
 - 随机播放。
@@ -113,10 +114,11 @@ MPlayer 是一个面向 Windows 的本地音频播放器，使用纯 WinUI 3、X
 
 ### 2.4 封面
 
-- 歌曲加入、启动恢复和切歌时，在后台读取系统可识别的音乐内嵌封面。
-- 使用 Windows `StorageFile.GetThumbnailAsync(ThumbnailMode.MusicView, ...)`。
-- 只在当前进程内存中保存 `BitmapImage`。
-- 不创建封面缓存目录，不写图片缓存文件。
+- 歌曲加入或用户主动切歌时，在后台读取封面；启动恢复音乐库时只读取已持久化的封面缓存。
+- 缓存位于 `cache/covers/`，文件名为曲目 TrackID，保存系统缩略图的原始字节。
+- 启动阶段缓存未命中时直接保留回退图标，不调用 Shell 缩略图提供程序；新导入或用户主动选择/切歌时缓存未命中，才使用 Windows `StorageFile.GetThumbnailAsync(ThumbnailMode.MusicView, ...)` 并在解码成功后写入缓存。
+- 解码后的 `BitmapImage` 挂到进程内 `TrackItem.CoverImage`；磁盘缓存文件跨重启持久化。
+- 当前版本尚未在移除歌曲或清空音乐库时删除封面缓存，也未实现启动孤儿扫描或源文件变更失效。
 - 无封面时：
   - 列表行显示音乐图标。
   - 底部栏显示标题首字母。
@@ -136,17 +138,10 @@ MPlayer 是一个面向 Windows 的本地音频播放器，使用纯 WinUI 3、X
 
 ### 2.6 状态恢复
 
-持久化以下状态：
+持久化拆分为两个固定职责的文件：
 
-- 当前曲目 ID。
-- 当前播放位置（秒）。
-- 循环模式。
-- 随机播放开关。
-- 音量。
-- 静音状态。
-- 外观模式。
-- 透明效果偏好。
-- 手动主题色（为空时跟随系统）。
+- `cache/playback-states.json`：当前曲目 ID、当前播放位置（秒）。
+- `userdata/config/autoexec.json`：循环模式、随机播放开关、音量、静音状态、音量滚轮步长百分比、外观模式、透明效果偏好、手动主题色（为空时跟随系统）。
 
 应用重启后恢复上述状态，但不会自动发声，恢复为暂停状态。
 
@@ -168,7 +163,7 @@ AlbumTitle: 文件扩展名，例如 FLAC
 ### 2.8 关于与开放源代码许可
 
 - 侧栏底部“设置”页提供“关于”和“外观”两个入口。
-- 关于页显示应用图标、名称、`版本 0.1.0-alpha.2 · 早期开发阶段`、`Copyright 2026 MRG0721` 和 Apache-2.0 范围。
+- 关于页显示应用图标、名称、`版本 0.1.0-alpha.3 · 早期开发阶段`、`Copyright 2026 MRG0721` 和 Apache-2.0 范围。
 - 关于页顶部提供返回设置按钮。
 - “开放源代码许可”入口打开应用内许可页。
 - “在 Github 上查看”入口使用系统默认浏览器打开 `https://github.com/MRG0721/MPlayer`，URL 不显示在界面上。
@@ -232,7 +227,7 @@ AlbumTitle: 文件扩展名，例如 FLAC
 <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
 <RootNamespace>MPlayer</RootNamespace>
 <AssemblyName>MPlayer</AssemblyName>
-<Version>0.1.0-alpha.2</Version>
+<Version>0.1.0-alpha.3</Version>
 <InformationalVersion>$(Version)</InformationalVersion>
 <Platforms>x64</Platforms>
 <PlatformTarget>x64</PlatformTarget>
@@ -251,7 +246,7 @@ AlbumTitle: 文件扩展名，例如 FLAC
 
 - `NuGetAudit=false` 是为了在受限网络环境中避免还原时持续访问 NuGet 漏洞源。
 - `<InformationalVersion>` 直接引用 `$(Version)`，因此关于页显示版本与预发布水印判断保持一致；`AssemblyVersion`/`FileVersion` 仍按发布策略单独维护。
-- `EnableWatermark` 未由外部指定时，根据 `Version` 是否包含 `-` 自动计算：`0.1.0-alpha.2`、`0.3.0-beta.3`、`1.2.0-rc.2` 启用，`0.1.0`、`0.2.0` 等稳定版本禁用。
+- `EnableWatermark` 未由外部指定时，根据 `Version` 是否包含 `-` 自动计算：`0.1.0-alpha.3`、`0.3.0-beta.3`、`1.2.0-rc.2` 启用，`0.1.0`、`0.2.0` 等稳定版本禁用。
 - 可在命令行用 `/p:EnableWatermark=true` 强制启用，或用 `/p:EnableWatermark=false` 强制禁用；这类覆盖仅限本地诊断，正式稳定版不得强制启用。
 - 仅 `EnableWatermark=true` 时定义 `WATERMARK_ENABLED`，并保留 `Controls/WatermarkOverlay.xaml(.cs)` 的 `Page`/`Compile` 项；禁用时会移除这两个构建项。
 - 项目没有显式 `Microsoft.Web.WebView2` 包引用；输出目录中的 `WebView2Loader.dll` 是 Windows App SDK/WinUI 依赖链的传递产物，应用当前不使用 WebView。
@@ -261,7 +256,7 @@ AlbumTitle: 文件扩展名，例如 FLAC
 
 ## 4. 仓库结构
 
-当前 20 个源码文件（其中水印组件的 2 个文件仅在 `EnableWatermark=true` 时参与编译）：
+当前 24 个源码文件（其中水印组件的 2 个文件仅在 `EnableWatermark=true` 时参与编译）：
 
 ```text
 MPlayer/
@@ -289,16 +284,20 @@ MPlayer/
       ├─ Models/
       │  ├─ AccentColorOption.cs
       │  ├─ AppPlaybackState.cs
+      │  ├─ AppPreferences.cs
       │  ├─ LicenseDocument.cs
       │  ├─ LibraryModels.cs
       │  └─ TrackItem.cs
       ├─ Services/
+      │  ├─ AppDataMigration.cs
       │  ├─ AppLog.cs
       │  ├─ AppPaths.cs
+      │  ├─ CoverCacheService.cs
       │  ├─ LibraryService.cs
       │  ├─ LicenseRegistry.cs
       │  ├─ PlaybackService.cs
-      │  └─ StateService.cs
+      │  ├─ PlaybackStateService.cs
+      │  └─ PreferencesService.cs
       └─ ViewModels/
          └─ PlayerViewModel.cs
 ```
@@ -309,23 +308,27 @@ MPlayer/
 |---|---:|---|
 | `MPlayer.App.csproj` | 94 | 目标框架、版本、依赖、水印条件、许可资源与发布资源规则 |
 | `app.manifest` | 21 | PerMonitorV2 DPI 与长路径感知 |
-| `MainWindow.xaml` | 1568 | 主窗口、音乐库、正在播放、设置、外观、关于、许可页、控件、样式 |
-| `MainWindow.xaml.cs` | 1557 | UI 同步、选择器、拖放、响应式布局、主题/透明/强调色、页面转场、许可加载、GitHub 外链、条件水印挂载 |
+| `MainWindow.xaml` | 1593 | 主窗口、音乐库、正在播放、设置、外观、关于、许可页、控件、样式 |
+| `MainWindow.xaml.cs` | 1590 | UI 同步、选择器、拖放、响应式布局、主题/透明/强调色、页面转场、许可加载、音量滚轮、GitHub 外链、条件水印挂载 |
 | `WatermarkOverlay.xaml` | 34 | 水印叠加层视觉样式与倾斜画布 |
 | `WatermarkOverlay.xaml.cs` | 91 | 水印挂载、重复排布、窗口尺寸响应与裁剪 |
-| `PlayerViewModel.cs` | 1105 | 播放状态机、队列、切歌、规则、封面调度、主题/透明/主题色状态、持久化协调 |
-| `LibraryService.cs` | 404 | 文件扫描、音乐库去重、路径安全、`library.json` |
+| `PlayerViewModel.cs` | 1238 | 播放状态机、队列、切歌、规则、封面缓存调度、主题/透明/主题色状态、滚轮步长、双文件持久化协调 |
+| `LibraryService.cs` | 409 | 文件扫描、音乐库去重、路径安全、`userdata/playlists/library.json` |
 | `LicenseRegistry.cs` | 147 | 17 个许可文档注册、资源读取和文本缓存 |
 | `PlaybackService.cs` | 149 | `MediaPlayer` 事件和 SMTC 封装 |
-| `StateService.cs` | 67 | `playback-state.json` 读写 |
-| `AppPaths.cs` | 49 | 数据目录探测与回退 |
-| `AppLog.cs` | 33 | 轻量文本日志 |
+| `PlaybackStateService.cs` | 66 | 缓存播放状态 `cache/playback-states.json` 读写 |
+| `PreferencesService.cs` | 66 | 用户偏好 `userdata/config/autoexec.json` 读写 |
+| `CoverCacheService.cs` | 118 | `cache/covers/<TrackID>` 封面缓存校验与原始缩略图写入 |
+| `AppDataMigration.cs` | 261 | 旧版根目录数据向新目录结构的迁移与拆分 |
+| `AppPaths.cs` | 78 | 数据目录探测、回退、`cache`/`userdata` 路径与目录创建 |
+| `AppLog.cs` | 48 | 轻量文本日志，写入 `cache/mplayer.log` |
 | `TrackItem.cs` | 106 | 列表项、时长文本、内存封面属性 |
 | `LicenseDocument.cs` | 15 | 许可文档注册模型 |
-| `AppPlaybackState.cs` | 41 | 播放、主题、透明效果与手工主题色状态模型 |
+| `AppPlaybackState.cs` | 27 | 缓存播放状态模型（当前曲目、位置）与共享枚举 |
+| `AppPreferences.cs` | 30 | 用户偏好设置模型与音量滚轮步长默认/范围常量 |
 | `AccentColorOption.cs` | 164 | 36 个 Windows 预设主题色、颜色解析与选择通知 |
 | `LibraryModels.cs` | 38 | 音乐库持久化模型 |
-| `App.xaml(.cs)` | 38 | WinUI 应用入口和控件资源 |
+| `App.xaml(.cs)` | 41 | WinUI 应用入口、数据迁移/日志初始化与控件资源 |
 
 生成目录 `bin/`、`obj/`、`.vs/`、`.dotnet-cli/` 和便携数据 `MPlayerData/` 已在 `.gitignore` 中忽略。
 
@@ -335,6 +338,10 @@ MPlayer/
 
 ```text
 App
+├─ AppDataMigration
+│  └─ 旧版根目录数据迁移
+├─ AppLog
+│  └─ cache/mplayer.log
 └─ MainWindow (XAML + code-behind)
    ├─ NavigationView / LibraryPage
    ├─ NavigationView / NowPlayingPage
@@ -352,12 +359,17 @@ App
       ├─ PlaybackService
       │  └─ Windows MediaPlayer + SMTC
       ├─ LibraryService
-      │  └─ library.json
-      ├─ StateService
-      │  └─ playback-state.json
+      │  └─ userdata/playlists/library.json
+      ├─ PlaybackStateService
+      │  └─ cache/playback-states.json
+      ├─ PreferencesService
+      │  └─ userdata/config/autoexec.json
+      ├─ CoverCacheService
+      │  └─ cache/covers/<TrackID>
       ├─ LicenseRegistry
       │  └─ 内嵌许可证/声明资源
       └─ 封面任务
+         ├─ cache/covers/<TrackID>
          └─ StorageFile.GetThumbnailAsync
 ```
 
@@ -369,8 +381,11 @@ App
 - `PlayerViewModel`：播放器业务状态、队列和状态机。
 - `PlaybackService`：只封装 `MediaPlayer`。
 - `LibraryService`：只负责文件集合和曲目引用。
-- `StateService`：只负责播放状态 JSON。
-- `AppPaths` / `AppLog`：基础设施。
+- `PlaybackStateService`：只负责 `cache/playback-states.json`。
+- `PreferencesService`：只负责 `userdata/config/autoexec.json`。
+- `CoverCacheService`：只负责 `cache/covers/` 中原始封面缓存的路径安全、读取检查与持久化。
+- `AppDataMigration`：只负责旧版根目录数据向新目录布局的一次性迁移。
+- `AppPaths` / `AppLog`：基础设施、目录树创建与 `cache/mplayer.log`。
 
 ### 5.2 当前数据绑定方式
 
@@ -394,8 +409,10 @@ App
 
 `App.OnLaunched`：
 
-1. 创建 `MainWindow`。
-2. 调用 `Activate()`。
+1. 调用 `AppDataMigration.MigrateLegacyFiles()`，把旧版根目录文件迁移到新结构。
+2. 调用 `AppLog.EnsureLogFile()`，确保 `cache/mplayer.log` 存在。
+3. 创建 `MainWindow`。
+4. 调用 `Activate()`。
 
 `MainWindow` 构造函数：
 
@@ -413,19 +430,12 @@ App
 10. 应用上一次保存的外观模式、手工强调色和透明效果偏好。
 11. 做第一轮 UI 与响应式布局更新。
 
-ViewModel 构造阶段会立即读取 `playback-state.json`，恢复：
+`AppPaths` 在首次解析数据根目录时创建 `cache`、`cache/covers`、`userdata`、`userdata/config` 与 `userdata/playlists`。ViewModel 构造阶段会立即读取两个文件：
 
-- 循环模式
-- 随机开关
-- 音量
-- 静音
-- 外观模式
-- 透明效果偏好
-- 手动主题色
-- 上次曲目 ID
-- 上次播放位置
+- `cache/playback-states.json`：上次曲目 ID、上次播放位置。
+- `userdata/config/autoexec.json`：循环模式、随机开关、音量、静音、音量滚轮步长、外观模式、透明效果偏好、手动主题色。
 
-此时尚未加载音乐库。
+两个文件缺失时会静默写入默认值；`LibraryService` 构造时若 `userdata/playlists/library.json` 缺失也会写入空库。此时尚未加载音乐库内容。
 
 ### 6.2 Loaded 阶段
 
@@ -434,11 +444,11 @@ ViewModel 构造阶段会立即读取 `playback-state.json`，恢复：
 1. 应用透明效果和外观页状态。
 2. 根据实际窗口尺寸计算响应式布局。
 3. 调用 `PlayerViewModel.InitializeAsync()`。
-4. `LibraryService.Restore()` 读取并清理 `library.json`。
+4. `LibraryService.Restore()` 读取并清理 `userdata/playlists/library.json`。
 5. 将曲目转换为 `TrackItem`，加入完整集合和过滤集合。
 6. 选择上次曲目；找不到时选择第一首。
-7. 启动所有会话封面的后台任务，当前曲目优先。
-8. 调用 `SelectTrackAsync(current, autoplay=false, savedPosition)`：
+7. 为所有曲目启动仅缓存模式的封面后台任务（`allowShellFallback=false`），当前曲目优先；只加载 `cache/covers/<TrackID>`，缓存未命中时保留回退且不调用 Shell。
+8. 调用 `SelectTrackAsync(current, autoplay=false, savedPosition, allowShellFallback=false)`：
    - 解析文件为 `StorageFile`。
    - 向 `MediaPlayer` 设置媒体源。
    - `MediaOpened` 后设置保存位置。
@@ -458,14 +468,14 @@ ViewModel 构造阶段会立即读取 `playback-state.json`，恢复：
 `MainWindow.Closed`：
 
 1. 取消订阅 `UISettings` 事件并停止正在运行的页面/许可 Storyboard。
-2. 调用 `ViewModel.SaveState()`。
+2. 调用 `ViewModel.SaveState()`，分别写入 `cache/playback-states.json` 与 `userdata/config/autoexec.json`。
 3. 调用 `ViewModel.Dispose()`：
    - 增加加载版本号。
    - 取消封面任务。
-   - 再保存一次状态。
+   - 再保存一次两个状态文件。
    - 释放 `MediaPlayer`。
 
-常规暂停、模式变化、主题变化和关闭窗口都会触发状态保存；新切到的曲目会在后续位置更新、暂停或关闭时落盘。
+常规暂停、位置变化和关闭窗口会写入播放状态缓存；循环、随机、音量、静音、音量滚轮步长、外观、透明效果与主题色变化只写入用户偏好文件。新切到的曲目会在后续位置更新、暂停或关闭时落盘。
 
 ---
 
@@ -547,7 +557,7 @@ PaneFooter：
   - `QueryIcon=Find`。
   - 当前使用 WinUI 默认样式。
 
-重要历史：曾尝试自定义“胶囊 + 左侧图标 + 自定义强调线”搜索框，后续按用户要求逐级回退，最终恢复到当前标准 `AutoSuggestBox`。不要在无新需求时重新引入自定义模板。
+重要历史：曾尝试自定义“胶囊 + 左侧图标 + 自定义强调线”搜索框，后续因为玩不明白逐级回退，最终恢复到当前标准 `AutoSuggestBox`。不要在无新需求时重新引入自定义模板。
 
 #### 音乐库概览卡片
 
@@ -667,6 +677,8 @@ PaneFooter：
 - 静音按钮。
 - `VolumeSlider` 0～1，步进 0.01，宽 82。
 - 百分比文字，宽 32。
+- `MuteButton` 与 `VolumeSlider` 监听 `PointerWheelChanged`；鼠标滚轮每 120 单位增量对应 `ViewModel.VolumeWheelStepPercent / 100`（默认 0.02，0 为禁用），结果限制在 0～1。外部 StackPanel 空白与音量百分比文字不响应。
+- `MuteButton` 使用独立 `VolumeIconButtonStyle`：模板仅包含 `ContentPresenter` 与 `SymbolIcon`，没有 `VisualStateManager`、背景过渡、按下动画或缩放；单击只切换 `Volume`/`Mute` 字形。
 
 ### 7.7 控制图标规范
 
@@ -758,7 +770,7 @@ PaneFooter：
 
 - 作为设置子页，顶部提供返回设置按钮。
 - 72×72 应用图标。
-- MPlayer、产品说明、`0.1.0-alpha.2` 信息版本和早期开发阶段标识。
+- MPlayer、产品说明、`0.1.0-alpha.3` 信息版本和早期开发阶段标识。
 - 卡片显示 `Copyright 2026 MRG0721` 与“源代码的原创部分采用 Apache License 2.0 许可”。
 - `OpenSourceLicensesButton` 打开应用内许可页。
 - `ViewOnGithubButton` 位于许可入口下方，显示“在 Github 上查看”，点击后使用默认浏览器打开项目仓库，不在界面展示 URL。
@@ -928,6 +940,22 @@ ViewModel.ApplySearch(sender.Text);
 - 滑块变化调用 `SetVolume`。
 - 调整音量会自动解除静音。
 
+静音按钮外观：
+
+- `MuteButton` 使用独立 `VolumeIconButtonStyle`，自定义 `ControlTemplate` 只包含 `ContentPresenter`。
+- 模板没有 `VisualStateManager`、`BackgroundTransition`、`PointerDownThemeAnimation` 或任何缩放/位移动画；悬停、按下和禁用都不会改变背景、边框、前景、尺寸或布局。
+- 单击只通过现有逻辑切换 `VolumeSymbolIcon` 的字形（`Volume` / `Mute`）；滚轮事件继续由 `MuteButton.PointerWheelChanged` 处理。
+
+鼠标滚轮：
+
+- 光标位于静音按钮（音量图标）或 `VolumeSlider` 控件范围内时，`VolumeControl_PointerWheelChanged` 读取 `MouseWheelDelta`。
+- 外部 StackPanel 空白与音量百分比文字不绑定滚轮事件。
+- 向上滚动（正向增量）增加音量，向下滚动（负向增量）降低音量。
+- 每 120 单位增量按 `VolumeWheelStepPercent` 百分比调整（默认 2%，0 为禁用）；多档增量按比例计算，最终限制在 0～1。
+- 通过 `SetVolume` 应用，因此会同步滑块、百分比显示、解除静音并写入 `userdata/config/autoexec.json`。
+- 步长从 `userdata/config/autoexec.json` 的 `volumeWheelStepPercent` 读取；未来设置页可调用 `SetVolumeWheelStepPercent(double)` 立即保存并刷新。
+- 无曲目时音量控件禁用，滚轮不产生调整。
+
 进度：
 
 - 滑块 0～1000 映射到 0～1。
@@ -956,7 +984,7 @@ ViewModel.ApplySearch(sender.Text);
 2. “透明效果” `ToggleSwitch` 先读取 `UISettings.AdvancedEffectsEnabled`；系统禁用透明效果时控件强制为关且禁用。系统启用时用户可切换 `ViewModel.TransparencyEnabled`，并立即调用 `ApplyTransparency`。
 3. “主题色”区域的 `SystemAccentButton` 将 `AccentColorHex` 置空并恢复系统强调色；36 个颜色按钮将对应 `#RRGGBB` 写入 `AccentColorHex`。
 4. 每次选择后调用 `ApplyAccentColor` 更新活跃主题强调色画刷，并调用 `UpdateAppearancePage` 刷新选中环、对勾和“当前：…”文本。
-5. `StateService` 将 `ThemeMode`、`TransparencyEnabled`、`AccentColorHex` 一并写入 `playback-state.json`。
+5. `PreferencesService` 将 `RepeatMode`、`Shuffle`、`Volume`、`IsMuted`、`VolumeWheelStepPercent`、`ThemeMode`、`TransparencyEnabled`、`AccentColorHex` 写入 `userdata/config/autoexec.json`。
 
 ---
 
@@ -1076,10 +1104,11 @@ target = currentIndex + direction
 
 ### 9.8 位置保存频率
 
-- 播放中位置变化：最多每 5 秒写一次状态。
-- 拖动进度：最多每 350ms 写一次状态。
-- 暂停、模式变化、音量变化、同一曲目重选/跳转、关闭窗口：立即保存。
-- 新曲目打开后：由播放位置节流、暂停或关闭窗口触发保存。
+- 播放中位置变化：最多每 5 秒写一次 `cache/playback-states.json`。
+- 拖动进度：最多每 350ms 写一次 `cache/playback-states.json`。
+- 暂停、同一曲目重选/跳转、关闭窗口：立即保存播放状态。
+- 模式、随机、音量、静音、音量滚轮步长、外观、透明效果与主题色变化：立即写入 `userdata/config/autoexec.json`。
+- 新曲目打开后：由播放位置节流、暂停或关闭窗口触发播放状态保存。
 
 异常退出时可能丢失最近约 5 秒的播放位置。
 
@@ -1211,7 +1240,7 @@ SHA256(lowercase(rootId + "|" + relativePath with '/' separators))
 - 添加时：完整路径必须以 Root 前缀开头，相对路径不能以 `..` 开头，且不能再次是绝对路径。
 - 恢复时：`Path.GetFullPath(Path.Combine(root.Path, relativePath))` 仍必须位于 Root 下。
 
-用于防止手工修改 `library.json` 后越界访问其他文件。
+用于防止手工修改 `userdata/playlists/library.json` 后越界访问其他文件。
 
 ### 10.9 恢复清理
 
@@ -1221,37 +1250,39 @@ SHA256(lowercase(rootId + "|" + relativePath with '/' separators))
 - Track 文件不存在：删除 Track。
 - Track 对应的 Root 无效：删除 Track。
 - 没有任何 Track 的 Root：删除 Root。
-- 有变化时重写 `library.json`。
+- 有变化时重写 `userdata/playlists/library.json`。
 
 ### 10.10 移除与清空
 
 - 移除单曲：从 `Tracks` 删除；Root 下没有其他曲目时一起删除 Root。
 - 清空：直接替换为空 `LibraryState`。
-- 两者都不操作真实音乐文件。
+- 两者都不操作真实音乐文件，当前也不删除 `cache/covers/` 中对应的封面缓存文件。
 
 ---
 
-## 11. 封面即时读取
+## 11. 封面缓存
 
 ### 11.1 设计原则
 
 按最终产品决策：
 
-- 不做应用级磁盘缓存。
-- 不创建 `covers` 目录。
-- 不持久化封面文件或字节。
-- 封面只在当前进程会话中保留。
+- 创建应用级封面缓存目录 `cache/covers/`。
+- 缓存文件以曲目 TrackID 命名，例如 `cache/covers/0123456789abcdef`。
+- 缓存保存系统缩略图的原始字节，不做二次转码或重编码，因此文件扩展名不是固定的 `.jpg`/`.png`；实际样本为 BMP 数据。
+- 缓存的图片在当前进程内解码为 `BitmapImage` 并挂到 `TrackItem.CoverImage`；磁盘缓存文件跨重启持久化。
+- 启动阶段只读取已有缓存，不调用 Windows Shell 缩略图提供程序；Shell 回退仅用于新导入或用户主动选择/切歌的曲目。
+- 当前版本仅实现缓存创建与命中，不在移除歌曲/清空音乐库时清理缓存，也不做启动孤儿扫描或源文件修改时间失效；这些作为后续工作。
 
-Windows 系统本身可能内部维护缩略图提供程序缓存，但 MPlayer 不读写自己的封面缓存。
+Windows 系统本身可能内部维护缩略图提供程序缓存；MPlayer 只读写自己的 `cache/covers/`。
 
 ### 11.2 触发时机
 
-封面任务会在以下情况立即启动：
+封面任务仍沿用原 3 路并发和调度结构，但启动阶段与按需阶段的 Shell 回退策略不同：
 
-- 启动恢复音乐库：当前曲目优先，其余曲目随后。
-- 打开文件或文件夹后：所有新增曲目。
-- 单击切歌：目标曲目。
-- `MediaOpened`：再次确认当前曲目封面。
+- 启动恢复音乐库：所有曲目按当前曲目优先排队，但 `allowShellFallback=false`，只读 `cache/covers/`。
+- 打开文件或文件夹后：所有新增曲目允许 Shell 回退并写入缓存。
+- 单击切歌、下一首、上一首或播放全部：目标曲目允许 Shell 回退。
+- `MediaOpened`：仅再次确认缓存封面（`allowShellFallback=false`），因为选择曲目时已经发起允许 Shell 回退的任务，避免重复调用。
 
 ### 11.3 并发控制
 
@@ -1267,35 +1298,53 @@ private readonly CancellationTokenSource _coverCancellation = new();
 - 已有封面的 Track 不再读取。
 - 应用关闭时取消等待中的任务。
 - 加载完成前再次确认 Track 仍在音乐库。
+- 并发上限仍为 3；缓存命中和未命中都经过同一信号量。
 
 ### 11.4 实际读取流程
 
 ```text
-EnsureCoverAsync(track)
+EnsureCoverAsync(track, allowShellFallback)
   ↓
 等待 _coverGate
   ↓
-StorageFile.GetFileFromPathAsync(track.FilePath)
-  ↓
-file.GetThumbnailAsync(
-    ThumbnailMode.MusicView,
-    384,
-    ThumbnailOptions.ResizeThumbnail)
-  ↓
-检查 thumbnail
-  ├─ null：放弃
-  ├─ Type != ThumbnailType.Image：放弃，保留回退图标
-  └─ Size == 0：放弃
-  ↓
-thumbnail.Seek(0)
-BitmapImage { DecodePixelWidth = 384 }
-  ↓
-SetSourceAsync(thumbnail)
-  ↓
-track.SetCover(bitmap)
+检查缓存 cache/covers/{track.Id}
+  ├─ 存在且非空：
+  │    StorageFile.GetFileFromPathAsync(cachePath)
+  │    OpenReadAsync()
+  │    BitmapImage { DecodePixelWidth = 384 }
+  │    SetSourceAsync(stream)
+  │    track.SetCover(cachedBitmap)
+  │    结束
+  │
+  └─ 不存在、为空或解码失败：
+       allowShellFallback == false?
+         ├─ 是：结束，保留回退图标，不调用 Shell
+         └─ 否：
+              StorageFile.GetFileFromPathAsync(track.FilePath)
+              ↓
+              file.GetThumbnailAsync(
+                  ThumbnailMode.MusicView,
+                  384,
+                  ThumbnailOptions.ResizeThumbnail)
+              ↓
+              检查 thumbnail
+                ├─ null：放弃
+                ├─ Type != ThumbnailType.Image：放弃，保留回退图标
+                └─ Size == 0：放弃
+              ↓
+              thumbnail.Seek(0)
+              BitmapImage { DecodePixelWidth = 384 }
+              ↓
+              SetSourceAsync(thumbnail)
+              ↓
+              thumbnail.Seek(0)
+              CoverCacheService.SaveThumbnailAsync(...)
+                └─ 写入 covers/{track.Id}.tmp → 原子替换 covers/{track.Id}
+              ↓
+              track.SetCover(bitmap)
 ```
 
-`ThumbnailType.Image` 检查很关键：没有封面的音频可能返回系统通用图标，当前实现会把它当作 `Icon` 丢弃，继续显示自定义回退。
+`ThumbnailType.Image` 检查很关键：没有封面的音频可能返回系统通用图标，当前实现会把它当作 `Icon` 丢弃，继续显示自定义回退。启动阶段缓存未命中会直接结束，避免在窗口出现后调用 Shell 缩略图提供程序导致桌面图标闪烁；导入或用户主动选择时保留原系统缩略图读取流程与并发控制。缓存命中时直接读取本地文件；若缓存文件存在但无法解码，启动阶段按未命中结束，按需阶段则回退到系统缩略图流程并在成功后覆盖写入有效缓存。
 
 ### 11.5 UI 更新
 
@@ -1322,8 +1371,10 @@ track.SetCover(bitmap)
 
 - 带内嵌封面的 FLAC：成功提取并显示。
 - 无封面的 WAV：返回非图片缩略图或被忽略，保持回退。
-- 实测封面读取约 40ms（本机样本，不代表所有文件）。
-- 验证后数据目录不存在任何图片缓存文件。
+- 带内嵌封面的 FLAC 在 `0.1.0-alpha.3` 通过导入/选择流程首次读取后生成 `cache/covers/<TrackID>`（原始 BMP 缩略图，样本 589,878 字节），再次启动日志确认走 `Loaded cached cover` 路径。
+- 无封面 WAV 不生成封面缓存文件。
+- 启动缓存夹具验证：预置 `cache/covers/<TrackID>` 的曲目日志记录 `Loaded cached cover`；另一个无缓存曲目在启动阶段不调用 Shell、不写缓存文件。
+- 历史实测封面读取约 40ms（本机样本，不代表所有文件）。
 
 ---
 
@@ -1348,7 +1399,7 @@ public enum AppThemeMode
 跟随系统 → 深色 → 浅色
 ```
 
-选择后立即更新 `RootGrid.RequestedTheme` 并持久化到 `playback-state.json`。
+选择后立即更新 `RootGrid.RequestedTheme` 并持久化到 `userdata/config/autoexec.json`。
 
 ### 12.2 XAML 主题
 
@@ -1417,34 +1468,105 @@ SystemBackdrop = new MicaBackdrop
 2. 可执行文件旁的 `MPlayerData`
 3. `%TEMP%\MPlayer`
 
-每个候选目录都会进行可写探测：
+每个候选目录都会先创建完整子目录树，再进行可写探测：
 
 ```text
-创建目录
+创建 cache / cache/covers / userdata / userdata/config / userdata/playlists
 写入 .write-test-{PID}
 删除探测文件
 ```
 
-全部失败时直接创建临时目录并返回。
+全部失败时直接创建临时目录及其子目录并返回。`AppPaths` 只在进程首次访问时解析一次，但各服务保存时会再次确保自己的父目录存在。
 
 ### 13.2 数据文件
 
 ```text
 {DataDirectory}/
-├─ library.json
-├─ playback-state.json
-├─ playback-state.json.tmp   （写入中短暂存在）
-├─ library.json.tmp          （写入中短暂存在）
-└─ mplayer.log
+├─ cache/
+│  ├─ mplayer.log
+│  ├─ playback-states.json
+│  ├─ playback-states.json.tmp     （写入中短暂存在）
+│  └─ covers/
+│     ├─ <TrackID>                 （原始缩略图字节）
+│     └─ <TrackID>.tmp             （写入中短暂存在）
+└─ userdata/
+   ├─ config/
+   │  ├─ autoexec.json
+   │  └─ autoexec.json.tmp         （写入中短暂存在）
+   └─ playlists/
+      ├─ library.json
+      └─ library.json.tmp          （写入中短暂存在）
 ```
 
-不存在封面缓存文件。
+首次启动后，`AppPaths` 创建全部目录；`AppLog.EnsureLogFile()` 创建空的 `cache/mplayer.log`；`PlaybackStateService`、`PreferencesService` 和 `LibraryService` 在文件缺失时静默写入默认 JSON。每个文件只保存自己的职责范围，不跨 `cache`/`userdata` 边界。
 
-### 13.3 `library.json`
+### 13.3 `cache/playback-states.json`
 
-JSON 使用 Web 默认命名策略，即 camelCase，格式化缩进。
+只保存缓存型播放状态。JSON 使用 Web 默认命名策略（camelCase）并格式化缩进。
 
 示意：
+
+```json
+{
+  "currentTrackId": "0123456789abcdef",
+  "positionSeconds": 42.75
+}
+```
+
+默认值：
+
+| 字段 | 默认 |
+|---|---|
+| `currentTrackId` | `null` |
+| `positionSeconds` | `0` |
+
+- 文件缺失时写入默认对象。
+- 文件内容为 `null` 时重写默认对象。
+- 写入先落到 `playback-states.json.tmp`，再 `File.Move(..., overwrite: true)` 原子替换。
+- 加载或保存异常写入日志并回退默认值/忽略失败；损坏文件不会被主动覆盖。
+- `positionSeconds` 在 ViewModel 中约束为非负；启动恢复若超过曲目时长，会按现有规则回退到结束前约 50ms。
+
+### 13.4 `userdata/config/autoexec.json`
+
+保存用户偏好设置。枚举使用 `JsonStringEnumConverter` 存成字符串。
+
+示意：
+
+```json
+{
+  "repeatMode": "One",
+  "shuffle": true,
+  "volume": 0.35,
+  "isMuted": false,
+  "volumeWheelStepPercent": 2,
+  "themeMode": "Dark",
+  "transparencyEnabled": true,
+  "accentColorHex": "#0078D4"
+}
+```
+
+默认值：
+
+| 字段 | 默认 |
+|---|---|
+| `repeatMode` | `All` |
+| `shuffle` | `false` |
+| `volume` | `0.8` |
+| `isMuted` | `false` |
+| `volumeWheelStepPercent` | `2`（0 表示禁用，技术范围 0～100） |
+| `themeMode` | `System` |
+| `transparencyEnabled` | `true` |
+| `accentColorHex` | `null`（跟随 Windows 系统强调色） |
+
+- 文件缺失时写入默认对象；内容为 `null` 时重写默认对象。
+- 每次启动由 `PreferencesService.Load()` 读取，ViewModel 对音量、`volumeWheelStepPercent` 和主题色做范围/格式规范化，MainWindow 立即应用外观、透明效果和主题色。
+- `volumeWheelStepPercent` 默认 `2`；非有限值回退 `2`，其余限制在 `0`～`100`。当前暂无设置 UI，可由 `autoexec.json` 手动修改或通过 `PlayerViewModel.SetVolumeWheelStepPercent(double)` 预留接口写入。
+- 所有用户设置变化只写此文件；写入采用 `autoexec.json.tmp` 原子替换。
+- 加载或保存异常写入日志并回退默认值/忽略失败；损坏文件不会被主动覆盖。
+
+### 13.5 `userdata/playlists/library.json`
+
+音乐库持久化模型不变，移动至 `userdata/playlists/library.json`：
 
 ```json
 {
@@ -1465,53 +1587,31 @@ JSON 使用 Web 默认命名策略，即 camelCase，格式化缩进。
 }
 ```
 
-写入方式：
+- 文件缺失时 `LibraryService` 立即写入空库默认对象。
+- 加载损坏 JSON 时回退为空库；正常启动时不会主动覆盖损坏文件，除非后续操作触发重写。
+- 写入先落到 `library.json.tmp`，再原子替换。
 
-1. 写入 `library.json.tmp`。
-2. `File.Move(tmp, target, overwrite: true)` 原子替换。
+### 13.6 `cache/mplayer.log`
 
-加载损坏 JSON 时静默回退为空库。
+日志文件位置为 `cache/mplayer.log`，启动时确保存在；格式和错误处理见第 14 节。
 
-### 13.4 `playback-state.json`
+### 13.7 旧版根目录迁移
 
-枚举使用 `JsonStringEnumConverter` 存成字符串。
+`App.OnLaunched` 在服务加载和创建新日志文件前调用 `AppDataMigration.MigrateLegacyFiles()`，对旧版根目录文件执行尽力而为的一次性迁移：
 
-示意：
-
-```json
-{
-  "currentTrackId": "0123456789abcdef",
-  "positionSeconds": 42.75,
-  "repeatMode": "All",
-  "shuffle": false,
-  "volume": 0.8,
-  "isMuted": false,
-  "themeMode": "System",
-  "transparencyEnabled": true,
-  "accentColorHex": null
-}
-```
-
-默认值：
-
-| 字段 | 默认 |
+| 旧文件 | 新位置/处理 |
 |---|---|
-| `currentTrackId` | `null` |
-| `positionSeconds` | `0` |
-| `repeatMode` | `All` |
-| `shuffle` | `false` |
-| `volume` | `0.8` |
-| `isMuted` | `false` |
-| `themeMode` | `System` |
-| `transparencyEnabled` | `true` |
-| `accentColorHex` | `null`（跟随 Windows 系统强调色） |
+| `{DataDirectory}/library.json` | 目标缺失时移动到 `userdata/playlists/library.json`；目标已存在且可解析时删除旧文件，否则保留旧文件 |
+| `{DataDirectory}/playback-state.json` | 解析旧 `LegacyPlaybackState`；`currentTrackId`/`positionSeconds` 写入 `cache/playback-states.json`，其余设置写入 `userdata/config/autoexec.json`；两个目标都已就绪后删除旧文件 |
+| `{DataDirectory}/mplayer.log` | 目标缺失时移动到 `cache/mplayer.log`；目标已存在时通过临时文件合并旧日志后删除旧文件 |
 
-加载或保存异常会写入日志并回退默认值/忽略失败。
+迁移只在目标缺失时创建新文件，不覆盖已有的有效新文件；任何一步失败都会保留旧文件，不阻止应用启动。之后缺失的目录或文件由正常启动流程静默重建。
 
-### 13.5 兼容性
+### 13.8 兼容性
 
 - 反序列化默认忽略未知 JSON 字段。
 - 旧版本遗留的 `root.hostName` 之类字段不会影响当前模型。
+- 旧版根目录 `playback-state.json` 只通过 `AppDataMigration` 的兼容 DTO 读取，运行时服务不再直接读取该路径。
 - 当前没有显式 schema version 字段。
 - 删除或重命名字段时需要评估旧文件的兼容处理。
 
@@ -1524,7 +1624,7 @@ JSON 使用 Web 默认命名策略，即 camelCase，格式化缩进。
 日志文件：
 
 ```text
-{DataDirectory}/mplayer.log
+{DataDirectory}/cache/mplayer.log
 ```
 
 单行格式：
@@ -1538,6 +1638,7 @@ JSON 使用 Web 默认命名策略，即 camelCase，格式化缩进。
 
 - 静态全局锁，线程安全。
 - 同步追加。
+- `AppLog.EnsureLogFile()` 在启动时创建空日志文件；文件缺失时后续追加会自动重建。
 - 目录或写入失败时静默忽略，日志永不阻止应用启动。
 
 当前会记录：
@@ -1546,8 +1647,8 @@ JSON 使用 Web 默认命名策略，即 camelCase，格式化缩进。
 - `Media opened` 和时长。
 - `Media ended`。
 - `Media failed`。
-- 封面读取成功。
-- 封面读取异常。
+- 封面读取成功（原始读取或缓存命中）。
+- 封面缓存读取/写入异常。
 - 文件/文件夹选择器异常。
 - 添加、扫描、拖放异常。
 - 状态加载/保存异常。
@@ -1575,11 +1676,15 @@ JSON 使用 Web 默认命名策略，即 camelCase，格式化缩进。
 
 | 情况 | 行为 |
 |---|---|
-| `library.json` 损坏 | 按空库启动 |
-| `playback-state.json` 损坏 | 记录错误，使用默认状态 |
-| 状态保存失败 | 记录错误，播放继续 |
+| 目录或文件缺失 | 启动时静默创建目录、空日志与默认 JSON |
+| `userdata/playlists/library.json` 损坏 | 按空库启动 |
+| `cache/playback-states.json` 损坏 | 记录错误，使用默认播放状态 |
+| `userdata/config/autoexec.json` 损坏 | 记录错误，使用默认偏好 |
+| 状态/偏好保存失败 | 记录错误，播放继续 |
+| 旧版迁移失败 | 保留旧文件，不阻止启动 |
 | 音源文件消失 | 启动恢复时从库中移除 |
 | 媒体格式不支持 | `MediaFailed` → InfoBar Error |
+| 封面缓存无法解码 | 记录日志，回退到系统缩略图流程；成功时覆盖写入有效缓存 |
 | 封面读取失败 | 记录日志，保留回退图标 |
 | 弹窗被关闭 | 保持当前状态不变 |
 
@@ -1605,6 +1710,7 @@ JSON 使用 Web 默认命名策略，即 camelCase，格式化缩进。
 | `IsMuted` | `bool` | 静音 |
 | `Shuffle` | `bool` | 随机 |
 | `Volume` | `double` | 0～1 |
+| `VolumeWheelStepPercent` | `double` | 滚轮每档音量百分比，默认 2；0 表示禁用 |
 | `RepeatMode` | `RepeatMode` | 循环模式 |
 | `ThemeMode` | `AppThemeMode` | 外观模式 |
 | `TransparencyEnabled` | `bool` | MPlayer 透明效果偏好 |
@@ -1629,7 +1735,7 @@ JSON 使用 Web 默认命名策略，即 camelCase，格式化缩进。
 | `AddScannedFolderAsync(...)` | 添加预扫描文件夹 |
 | `RemoveTrackAsync(id)` | 移除单曲 |
 | `ClearLibrary()` | 清空库 |
-| `SelectTrackAsync(track, autoplay, startAt)` | 选择/打开曲目 |
+| `SelectTrackAsync(track, autoplay, startAt, allowShellFallback)` | 选择/打开曲目；`allowShellFallback` 控制缓存未命中时是否允许调用 Shell 缩略图 |
 | `TogglePlayPauseAsync()` | 播放/暂停 |
 | `PlayAllAsync()` | 从第一首播放 |
 | `NextAsync(bool)` | 下一首 |
@@ -1637,14 +1743,17 @@ JSON 使用 Web 默认命名策略，即 camelCase，格式化缩进。
 | `SeekToFraction(double)` | 按 0～1 定位 |
 | `SeekBy(TimeSpan)` | 相对定位 |
 | `SetVolume(double)` | 设置音量并解除静音 |
+| `SetVolumeWheelStepPercent(double)` | 设置并保存滚轮步长（后续设置 UI 的预留接口） |
 | `ToggleMute()` | 切换静音 |
 | `ToggleShuffle()` | 切换随机 |
 | `CycleRepeatMode()` | 切换循环 |
 | `SetThemeMode(mode)` | 设置外观 |
 | `SetTransparencyEnabled(bool)` | 设置透明效果偏好 |
 | `SetAccentColor(string?)` | 设置手动主题色或恢复跟随系统 |
-| `SaveState()` | 写播放状态 |
-| `Dispose()` | 取消封面任务并释放 MediaPlayer |
+| `SavePlaybackState()` | 写 `cache/playback-states.json` |
+| `SavePreferences()` | 写 `userdata/config/autoexec.json` |
+| `SaveState()` | 依次保存播放状态与用户偏好 |
+| `Dispose()` | 取消封面任务、保存状态并释放 MediaPlayer |
 
 事件：
 
@@ -1693,10 +1802,34 @@ JSON 使用 Web 默认命名策略，即 camelCase，格式化缩进。
 - `RemoveTrack(string)`
 - `ClearTracks()`
 
-### 15.4 `StateService`
+### 15.4 存储、缓存与路径服务
 
-- `Load() → AppPlaybackState`
-- `Save(AppPlaybackState)`
+- `PlaybackStateService`
+  - `Load() → AppPlaybackState`
+  - `Save(AppPlaybackState)`
+  - 仅读写 `cache/playback-states.json`。
+- `PreferencesService`
+  - `Load() → AppPreferences`
+  - `Save(AppPreferences)`
+  - 仅读写 `userdata/config/autoexec.json`。
+- `CoverCacheService`
+  - `TryGetExistingPath(string trackId, out string path)`
+  - `SaveThumbnailAsync(string trackId, StorageItemThumbnail thumbnail, CancellationToken cancellationToken)`
+  - 负责 TrackID 路径安全校验、空文件判断以及原始缩略图字节的临时文件写入和原子替换；不删除旧缓存。
+- `AppDataMigration`
+  - `MigrateLegacyFiles()`
+  - 仅负责旧版根目录 `library.json`、`playback-state.json`、`mplayer.log` 的一次性迁移。
+- `AppPaths`
+  - `DataDirectory`
+  - `CacheDirectory` / `CoversDirectory`
+  - `LogPath` / `PlaybackStatesPath`
+  - `UserDataDirectory` / `ConfigDirectory` / `AutoExecPath`
+  - `PlaylistsDirectory` / `LibraryPath`
+  - 解析可写数据根目录并创建完整子目录树。
+- `AppLog`
+  - `EnsureLogFile()`
+  - `Info(string)` / `Error(string, Exception)`
+  - 写入 `cache/mplayer.log`。
 
 ### 15.5 模型
 
@@ -1731,7 +1864,21 @@ record UserNotification(string Message, bool IsError = false)
 - 持有 `Id / Name / ColorHex / SwatchBrush / CheckBrush` 和选择状态通知。
 - `AccentColorPalette` 提供 36 个预设颜色、十六进制颜色解析与规范化。
 
-`AppPlaybackState` 额外保存 `TransparencyEnabled`（默认 `true`）和 `AccentColorHex`（默认 `null`）。
+`AppPlaybackState`：
+
+- 仅保存 `CurrentTrackId`（默认 `null`）和 `PositionSeconds`（默认 `0`）。
+- 同时持有共享枚举 `RepeatMode` 与 `AppThemeMode` 及 `UserNotification`。
+
+`AppPreferences`：
+
+- `RepeatMode`（默认 `All`）
+- `Shuffle`（默认 `false`）
+- `Volume`（默认 `0.8`）
+- `IsMuted`（默认 `false`）
+- `VolumeWheelStepPercent`（默认 `2`；`0` 表示禁用，范围 `0`～`100`；另有默认/最小/最大常量）
+- `ThemeMode`（默认 `System`）
+- `TransparencyEnabled`（默认 `true`）
+- `AccentColorHex`（默认 `null`，表示跟随系统）
 
 ### 15.6 `WatermarkOverlay`
 
@@ -1797,8 +1944,7 @@ MPlayer.exe
 - 包含大量 Windows App SDK/WinUI/DirectML/本地化资源。
 - 可能包含传递依赖 `WebView2Loader.dll`，但应用不使用 WebView。
 - 不包含音乐文件。
-- 不包含用户数据目录。
-- 不包含封面缓存。
+- 不包含运行时生成的 `MPlayerData`、`cache` 或 `userdata`；封面缓存位于应用数据目录，不会打入发布目录。
 - 自包含便携发布会额外包含 .NET 11 Runtime，并移除 PDB、`MPlayerData` 等非分发文件。
 
 ### 16.5 解决方案配置
@@ -1846,7 +1992,7 @@ artifacts/
 5. 校验 `MPlayer.exe`、核心运行时文件、`App.xbf`、`MainWindow.xbf`、`MPlayer.pri`（预发布版还包含 `Controls\WatermarkOverlay.xbf`）、`includedFrameworks` 及对应版本的 .NET Runtime 许可证/第三方声明。
 6. 以单一顶层目录压缩 ZIP，并生成 LF 换行的 SHA-256 校验文件。
 
-`artifacts/` 已被 `.gitignore` 忽略，不提交到仓库。水印仍由 `Version` 自动决定：当前 `0.1.0-alpha.2` 的便携 Release 包包含水印，正式版不包含。
+`artifacts/` 已被 `.gitignore` 忽略，不提交到仓库。水印仍由 `Version` 自动决定：当前 `0.1.0-alpha.3` 的便携 Release 包包含水印，正式版不包含。
 
 ---
 
@@ -1907,32 +2053,42 @@ artifacts/
 
 - `LibraryModels.cs`
 - `AppPlaybackState.cs`
+- `AppPreferences.cs`
 - `PlayerViewModel.cs`
 - `LibraryService.cs`
-- `StateService.cs`
+- `PlaybackStateService.cs`
+- `PreferencesService.cs`
+- `CoverCacheService.cs`
+- `AppDataMigration.cs`
+- `AppPaths.cs`
 
 建议：
 
 - 新字段必须有安全默认值。
 - 避免修改已有字段含义。
+- 播放状态缓存与用户偏好必须分别写入 `cache/playback-states.json` 和 `userdata/config/autoexec.json`，不得跨文件混写。
 - 需要变更时增加版本字段和迁移逻辑。
-- 用真实旧版数据文件做反序列化验证。
+- 用真实旧版数据文件做迁移与反序列化验证。
 
 ### 17.5 调试数据目录
 
 正常机器：
 
 ```text
-%LocalAppData%\MPlayer
+%LocalAppData%\MPlayer\
+├─ cache\
+└─ userdata\
 ```
 
 在受限会话或开发验证中，如果首选目录不可写，应用可能使用：
 
 ```text
-{可执行文件目录}\MPlayerData
+{可执行文件目录}\MPlayerData\
+├─ cache\
+└─ userdata\
 ```
 
-因此调试时先确认日志实际写到哪里。
+因此调试时先确认日志实际写到 `cache\mplayer.log` 的哪个数据根目录。
 
 ### 17.6 UI Automation 冒烟测试
 
@@ -2005,9 +2161,12 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 
 ### 17.8 临时测试数据
 
-可以对 Debug 输出目录下的 `MPlayerData` 写入测试 `library.json` 与 `playback-state.json`。
+可以在 Debug 输出目录下的 `MPlayerData` 写入测试数据：
 
-测试完后应删除该目录，避免影响下一次验证。Release 输出目录在交付前应保持无 `MPlayerData`。
+- 新布局：`userdata\playlists\library.json`、`userdata\config\autoexec.json`、`cache\playback-states.json`、`cache\covers\<TrackID>`。
+- 旧布局迁移测试：数据根目录下的 `library.json`、`playback-state.json`、`mplayer.log`。
+
+测试完后应删除 `MPlayerData`，避免影响下一次验证。Release 输出目录和便携包在交付前应保持无 `MPlayerData`、`cache` 或 `userdata`。
 
 ---
 
@@ -2019,11 +2178,12 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 
 - Debug x64：多次无警告通过。
 - Release x64：最终版本无警告通过。
+- 当前 `0.1.0-alpha.3` 的 Debug x64 与 Release x64 构建均通过。
 - 加入独立水印控件与 GitHub 外链入口后，Debug/Release x64 再次通过。
-- 版本条件验证：当前 `0.1.0-alpha.2` 在 Debug/Release 的 MSBuild 项中均包含 `Controls/WatermarkOverlay.xaml(.cs)` 且定义 `WATERMARK_ENABLED`。
+- 版本条件验证：当前 `0.1.0-alpha.3` 在 Debug/Release 的 MSBuild 项中均包含 `Controls/WatermarkOverlay.xaml(.cs)` 且定义 `WATERMARK_ENABLED`。
 - 稳定版验证：MSBuild 评估 `/p:Version=0.1.0` 时，Debug/Release 均移除水印的 `Page`/`Compile` 项且不定义 `WATERMARK_ENABLED`。
 - 预发布版本验证：`/p:Version=0.3.0-beta.3` 与 `/p:Version=1.2.0-rc.2` 均自动启用 `EnableWatermark`；`/p:EnableWatermark=true|false` 可覆盖版本判断。
-- 当前 `0.1.0-alpha.2` 的 Debug 与 Release 构建后，两个输出程序集均包含 `WatermarkOverlay`/`MPlayer.Controls` 符号，输出目录均包含 `Controls\WatermarkOverlay.xbf`。
+- 当前 `0.1.0-alpha.3` 的 Debug 与 Release 构建后，两个输出程序集均包含 `WatermarkOverlay`/`MPlayer.Controls` 符号，输出目录均包含 `Controls\WatermarkOverlay.xbf`。
 - 当前 Release 可执行文件可启动并显示空状态。
 
 ### 18.2 音频播放
@@ -2067,7 +2227,7 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - 随机开启。
 - 深色/外观模式。
 
-退出再启动后均能正确恢复。
+退出再启动后均能正确恢复。`0.1.0-alpha.3` 起，曲目与位置写入 `cache/playback-states.json`，音量、随机、深色与主题色等偏好写入 `userdata/config/autoexec.json`；UI Automation 验证 `autoexec.json` 中的 `themeMode=Dark`、`accentColorHex=#0078D4`、`volume=0.35`、`shuffle=true` 能恢复为“深色”、`当前：蓝色`、`35%` 与随机状态。
 
 ### 18.5 主题
 
@@ -2083,7 +2243,7 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - 读取约 40ms。
 - 列表行、底部播放栏、正在播放页同时显示封面。
 - 无封面 WAV 不会误用系统通用图标，正确回退。
-- 数据目录无图片缓存文件。
+- `0.1.0-alpha.3` 起，读取成功的封面写入 `cache/covers/<TrackID>`；重启后直接从该缓存加载，无封面 WAV 不创建缓存文件。
 
 ### 18.7 窗口缩放
 
@@ -2100,11 +2260,12 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - 官方 `SymbolIcon` 播放、暂停、上一首、下一首、随机、循环、单曲循环、音量、静音均可显示。
 - 播放/暂停圆按钮改用 `SymbolThemeFontFamily` 的实心播放 `U+F5B0` / 暂停 `U+F8AE` 字形，白色图标与强调色圆按钮匹配，其余控制图标保持 `SymbolIcon`。
 - 单曲循环使用官方 `RepeatOne` 字形。
+- 静音按钮使用 `VolumeIconButtonStyle` 无视觉状态模板；UI Automation 连续点击验证 `isMuted` 可在 `False → True → False` 间切换，单击只改变 `Volume` / `Mute` 字形，不产生背景、缩放或布局变化。
 
 ### 18.9 关于页与内嵌许可
 
 - “设置 → 关于”入口能打开关于页，顶部返回按钮可回到设置。
-- 关于页显示 `版本 0.1.0-alpha.2 · 早期开发阶段` 与 `Copyright 2026 MRG0721`。
+- 关于页显示 `版本 0.1.0-alpha.3 · 早期开发阶段` 与 `Copyright 2026 MRG0721`。
 - “开放源代码许可”页显示 17 个文档。
 - MPlayer 许可文档以 `Copyright 2026 MRG0721` 和 Apache-2.0 开头。
 - 选择 Windows App SDK 第三方声明时，334,621 字符的文本可从内嵌资源加载。
@@ -2113,7 +2274,7 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 
 ### 18.10 水印与 GitHub 外链
 
-- 水印拆为独立 `WatermarkOverlay` 后，Debug/Release x64 构建通过；当前预发布版 `0.1.0-alpha.2` 在两种配置下均包含水印，Release 可启动并保持响应。
+- 水印拆为独立 `WatermarkOverlay` 后，Debug/Release x64 构建通过；当前预发布版 `0.1.0-alpha.3` 在两种配置下均包含水印，Release 可启动并保持响应。
 - 稳定版 `0.1.0` 的 MSBuild 评估确认：无论 Debug 还是 Release 配置，都不编译水印且不定义 `WATERMARK_ENABLED`。
 - 水印使用主题资源且不拦截输入；窗口缩放时由控件自身重算覆盖范围，第一版视觉效果已确认。
 - UI Automation 确认关于页存在 `ViewOnGithubButton`，处于启用且可见状态。
@@ -2121,16 +2282,17 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 
 ### 18.11 自包含便携包
 
-- 使用 `scripts/Package-Portable.ps1` 为 `0.1.0-alpha.2` 生成自包含 win-x64 便携包。
-- 发布目录共 548 个文件、约 242.99 MB；压缩后 ZIP 约 93.80 MB。
-- ZIP 内含单一顶层目录 `MPlayer-0.1.0-alpha.2-win-x64/`，无 PDB、无 `MPlayerData`。
+- 本次使用 `dotnet publish`（Release、win-x64、`SelfContained=true`）重新生成 `0.1.0-alpha.3` 自包含发布目录并压缩为便携 ZIP；`scripts/Package-Portable.ps1` 继续用于后续自动化打包。
+- 发布目录共 548 个文件、约 243.00 MB（254,803,956 字节）；压缩后 ZIP 约 93.81 MB（98,366,938 字节）。
+- ZIP 内含单一顶层目录 `MPlayer-0.1.0-alpha.3-win-x64/`，无 PDB、无 `MPlayerData`、无 `cache` 或 `userdata`。
 - 已确认包含 `coreclr.dll`、`hostfxr.dll`、`hostpolicy.dll` 与 `.NET 11.0.1` 的 `includedFrameworks`。
 - 已确认包含 `App.xbf`、`MainWindow.xbf`、`Controls/WatermarkOverlay.xbf` 和 `MPlayer.pri`；缺少这些 WinUI 资源会导致启动时在 `Microsoft.UI.Xaml.dll` 崩溃。
 - 已确认包含 `README.md`、`LICENSE`、`NOTICE`，以及 14 份 LF 规范化的第三方许可/声明文本、第三方说明目录的 README 和校验清单；程序集包含 16 个嵌入许可资源。
-- 仓库 44 个已跟踪文本文件与包内 19 个自编许可/说明文本均为 UTF-8（无 BOM）+ LF；ZIP 内 `THIRD-PARTY-NOTICES` 的 14 份文件与包内 `SHA256SUMS.txt` 全部匹配。
+- 仓库 48 个项目文本文件与包内 19 个自编许可/说明文本均为 UTF-8（无 BOM）+ LF；ZIP 内 `THIRD-PARTY-NOTICES` 的 14 份文件与包内 `SHA256SUMS.txt` 全部匹配。
 - 当前 alpha 发布包包含水印符号；稳定版本会按版本规则自动排除。
-- 将 ZIP 解压到临时目录后，`MPlayer.exe` 从解压目录成功创建真实 `MPlayer` 窗口、保持响应，关于页显示 `版本 0.1.0-alpha.2 · 早期开发阶段`。
-- ZIP 旁生成 LF 换行的 `.sha256` 校验文件；本次 ZIP 的 SHA-256 为 `771532600345005cb58ae83747f99bb05a29b88dbfa94ef28bd37eb67d94429e`，与生成文件一致。
+- 将 ZIP 解压到临时目录后，`MPlayer.exe` 从解压目录成功创建真实 `MPlayer` 窗口、保持响应，关于页显示 `版本 0.1.0-alpha.3 · 早期开发阶段`，并在解压目录回退创建完整 `MPlayerData/cache` 与 `MPlayerData/userdata` 结构。
+- ZIP 旁生成 LF 换行的 `.sha256` 校验文件；本次 ZIP 的 SHA-256 为 `86570494950acb3d9c024375a60b19ab959c68ff6cc3eeecbf82a206e309795d`，与生成文件一致。
+- `0.1.0-alpha.2` 便携 ZIP 与校验文件仍保留在 `artifacts/` 供历史版本使用。
 
 ### 18.12 GUI 转场动画
 
@@ -2154,6 +2316,24 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - `StatusInfoBar` 的 Informational 背景已改为不透明主题底色；浅色与深色截图确认页面内容不会透过右下角提示框。
 - 重启验证 `themeMode=Dark`、`transparencyEnabled=false`、`accentColorHex=#0078D4` 可正确恢复；测试完成后已还原原始状态文件。
 
+### 18.14 应用数据与封面缓存（0.1.0-alpha.3）
+
+- Debug x64、Release x64 构建均通过；`0.1.0-alpha.3` 继续满足预发布水印条件。
+- 旧数据不存在的首次启动：在数据根目录下自动创建 `cache/`、`cache/covers/`、`userdata/`、`userdata/config/`、`userdata/playlists/`，以及空的 `cache/mplayer.log`、`cache/playback-states.json`、`userdata/config/autoexec.json` 和 `userdata/playlists/library.json`。
+- 删除整个 `cache/` 与 `userdata/` 后重启，全部目录、空日志和默认 JSON 静默重建。
+- 旧布局迁移测试：在根目录准备 `library.json`、`playback-state.json`、`mplayer.log` 和一个 1 秒测试 WAV；启动后根目录仅剩 `cache` 与 `userdata`，音乐库恢复并显示曲目，旧日志内容并入 `cache/mplayer.log`，偏好字段写入 `autoexec.json`。原 `positionSeconds=2.5` 因超过测试 WAV 时长，按既有规则回退到 `0.95` 秒。
+- 偏好读取与界面应用：UI Automation 确认 `autoexec.json` 中的 `volume=0.35`、`themeMode=Dark`、`accentColorHex=#0078D4`、`shuffle=true` 恢复为 `35%`、`深色`、`当前：蓝色` 与随机开启；点击随机后仅 `autoexec.json` 的 `shuffle` 变为 `false`，`playback-states.json` 仍只含 `currentTrackId` 与 `positionSeconds` 两个字段。
+- 音量滚轮步长接口：`autoexec.json` 中 `volumeWheelStepPercent=5` 启动并正常关闭后保持 `5`；缺少该字段的旧偏好写回默认 `2`；`150` 与 `-5` 分别归一化为 `100` 与 `0`。
+- 封面缓存：使用带内嵌封面的真实 FLAC 通过导入/选择流程首次读取，生成 `cache/covers/1122334455667788`（589,878 字节，文件头为 BMP 原始缩略图数据），日志记录 `Loaded cover`；关闭后再次启动，日志记录 `Loaded cached cover`，确认命中本地缓存。无封面 WAV 未生成缓存文件。
+- 便携 ZIP 解压启动后同样在运行时数据目录创建完整 `cache`/`userdata` 结构，且 ZIP 本身不包含这些运行数据。
+
+### 18.15 启动阶段 Shell 缩略图导致桌面图标闪烁的修复
+
+- 真实曲库复核：66 首曲目中 38 首 FLAC 有封面缓存，28 首 OGG/MP3 无缓存。默认启动时，主窗口出现后，封面任务会为这 28 首调用 Windows Shell `StorageFile.GetThumbnailAsync`。
+- 诊断结果：跳过全部封面或只跳过 Shell 缩略图后，桌面所有图标不再闪烁；跳过 SMTC、禁用 Mica 仍会闪烁；延迟曲库初始化只会把闪烁推迟约 2 秒，确认问题来自主窗口出现后的 Shell 缩略图调用。
+- 修复：启动阶段的 `QueueCoverLoads` / `SelectTrackAsync` / `MediaOpened` 使用 `allowShellFallback=false`，只读取 `cache/covers/`；新导入或用户主动选择/切歌仍保留原 Shell 回退、3 路并发与缓存写入流程。
+- 夹具验证：预置缓存封面在启动时正常记录 `Loaded cached cover`；无缓存曲目在启动阶段不调用 Shell、不创建缓存文件。Debug/Release x64 构建通过。
+
 ---
 
 ## 19. 已知限制与技术债
@@ -2163,7 +2343,8 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - 不解析歌手、专辑、年份、歌词、曲目编号。
 - 标题来自文件名，不来自标签。
 - 不读取同目录 `cover.jpg/folder.jpg`。
-- 不写封面磁盘缓存，因此每次启动都会重新请求系统缩略图。
+- 已启用应用级封面缓存，但尚未在移除歌曲/清空音乐库时清理缓存，也未实现启动孤儿扫描或源文件修改时间失效。
+- 封面缓存保存原始缩略图字节且文件名无扩展名，不保证所有系统缩略图提供程序返回相同图片格式。
 - 不保证所有 FLAC/OGG/M4A 文件的内嵌封面都能被系统缩略图提供程序识别。
 - 非当前且未打开过的曲目时长显示 `--:--`。
 - 不支持无间隙播放、淡入淡出、交叉淡化、均衡器、播放速度。
@@ -2178,6 +2359,7 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - 水印当前为固定 `testing` 文本和固定参数，尚未提供配置入口或开关。
 - “主题色”的 36 个预设色是 Windows build 26300 设置页的静态快照，不会随未来 Windows 版本新增预设自动扩展；手动覆盖只作用于 MPlayer，不修改 Windows 系统强调色。
 - “透明效果”开关只控制 MPlayer 自身 Mica/纯色背景，不能绕过 Windows 系统“透明效果”关闭状态。
+- 音量滚轮步长已持久化到 `autoexec.json` 并预留 ViewModel 接口，但当前尚无设置 UI，需要手动编辑配置或等待后续设置页。
 
 ### 19.2 播放边界
 
@@ -2188,17 +2370,22 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 
 ### 19.3 数据结构边界
 
-- `library.json` 和 `playback-state.json` 无显式 schema version。
+- `userdata/playlists/library.json`、`cache/playback-states.json` 与 `userdata/config/autoexec.json` 均无显式 schema version。
 - 特殊添加顺序下可能因 Root 不同出现重复曲目。
 - `LibraryService.SaveState()` 本身不捕获所有 I/O 异常；虽然数据目录会先做可写探测，磁盘写失败仍可能向上抛出。
 - 清空后所有 RootId 和曲目 ID 会重新生成。
+- 旧版迁移为尽力而为；目标冲突、JSON 损坏或 I/O 失败时旧文件会保留，不进行无限重试。
+- 封面缓存文件与 TrackID 绑定；移除曲目、清空音乐库或在同一路径替换内嵌封面后，旧缓存当前可能继续保留/命中。
 
 ### 19.4 封面边界
 
-- 强依赖 Windows 音乐缩略图提供程序。
+- 启动阶段不调用 Windows 音乐缩略图提供程序；新导入或用户主动选择时缓存未命中才依赖 Shell。
+- 已持久化 `cache/covers/<TrackID>` 原始缩略图字节，跨重启复用。
+- 启动时未缓存的曲目保持回退图标，直到用户主动选择/切歌或重新导入触发按需 Shell 提取。
 - 以 384 像素宽解码并保存在内存。
 - 大音乐库会同时长期持有全部成功读取的封面 `BitmapImage`，内存占用随曲库增长。
 - 当前没有列表虚拟化感知的“仅可见项读取”策略。
+- 当前不做封面缓存清理、孤儿扫描或源文件修改时间失效。
 
 ### 19.5 代码结构边界
 
@@ -2254,16 +2441,19 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - 文件移动后允许启动时自动清理。
 - 用户能预期“移除/清空”不会删除原文件。
 
-### D-004：不缓存封面
+### D-004：封面使用应用级磁盘缓存
 
 结论：
 
-- 封面只在会话内存保留。
-- 不创建封面目录。
+- `v0.1.0-alpha.2` 及更早版本曾采用“不缓存封面、只在会话内存保留”的规则。
+- `v0.1.0-alpha.3` 起在 `cache/covers/` 持久化封面，文件名为曲目 TrackID，保存系统缩略图原始字节，不二次转码。
+- 读取并发上限、`_coverLoads` 去重、触发时机和缓存未命中时的系统缩略图流程保持不变。
+- 缓存清理、启动孤儿扫描和源文件修改时间失效暂缓到后续工作。
 
 原因：
 
-- 用户明确要求“打开文件时即时读取，没有必要缓存”。
+- `0.1.0-alpha.3` 的产品决策要求通过持久化封面减少重复系统缩略图请求并加快后续初始化。
+- 以 TrackID 直接索引、保存原始字节可以避免引入额外图像编码依赖或改变现有封面读取流程。
 
 ### D-005：封面通过系统音乐缩略图读取
 
@@ -2283,7 +2473,7 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 
 - 与 Windows 11 原生 Fluent 字形一致。
 - 字形尺寸和光学校准由系统处理。
-- 手写路径图标被用户评价为简陋且存在裁切风险。
+- 手写路径图标被部分测试用户评价为简陋且存在裁切风险。
 
 ### D-007：搜索框保持标准 AutoSuggestBox
 
@@ -2294,7 +2484,7 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 原因：
 
 - 曾实现自定义胶囊、浅填充、自绘强调线和 Windows 设置式底边强调线。
-- 多次视觉迭代后，用户最终要求回退到自定义之前的版本。
+- 多次视觉迭代后，最终选择回退到自定义之前的版本。
 - 因此当前设计规范恢复为默认 `AutoSuggestBox`。
 
 ### D-008：外观设置迁入“设置 → 外观”并使用显式选项
@@ -2359,7 +2549,7 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 
 原因：
 
-- 用户要求与 Windows 设置外观体系保持一致。
+- 要求与 Windows 原生应用外观体系保持一致。
 - 手动主题色必须同时影响按钮、导航指示、开关和滑块，原地更新活跃主题画刷最直接。
 - 提示框位于内容之上，半透明背景会与页面文字和颜色叠加，降低可读性。
 
@@ -2376,6 +2566,61 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - 2026-12-24 对本机 Windows 11 build 26300 设置页逐帧采样拟合得到该曲线。
 - 旧 `40 DIP`、`280/220ms`、`180ms` 淡入、`CubicEase` 与 `100ms` 延迟会导致节奏偏慢或重复进入跳动。
 - 详细规则见 7.13 页面与许可内容转场，任何调整必须重新采样验证。
+
+### D-015：应用数据目录分离为 `cache` 与 `userdata`
+
+结论：
+
+- `cache/` 固定存放日志、播放状态缓存与封面缓存。
+- `userdata/config/` 固定存放用户偏好 `autoexec.json`。
+- `userdata/playlists/` 固定存放音乐库及未来歌单数据，当前为 `library.json`。
+- 原 `playback-state.json` 拆分为 `cache/playback-states.json`（曲目与位置）和 `userdata/config/autoexec.json`（用户设置）。
+- 首次启动自动创建目录和默认文件，缺失时静默重建；旧版根目录文件由 `AppDataMigration` 尽力迁移。
+
+原因：
+
+- 缓存可以被清理或重建，而用户偏好和音乐库属于需要保留的用户数据，两者生命周期不同。
+- 每个文件职责固定，避免缓存与用户设置相互污染，也为后续 `config` 和 `playlists` 扩展留出边界。
+
+### D-016：音量滚轮步长先落盘并预留接口，设置 UI 延后
+
+结论：
+
+- `autoexec.json` 增加 `volumeWheelStepPercent`，默认 `2`，表示每次滚轮档位调整的音量百分比。
+- `PlayerViewModel` 提供 `VolumeWheelStepPercent` 属性和 `SetVolumeWheelStepPercent(double)`，负责规范化并立即持久化。
+- 当前不新增设置 UI；后续设置页直接调用现有接口即可，不需要改动滚轮事件或配置文件结构。
+- 技术范围暂定 `0`～`100`，其中 `0` 表示禁用滚轮调节；最终 UI 范围可在接入设置页时再收窄。
+
+原因：
+
+- 尚未确定设置 UI 的布局和输入形式，先固定数据契约和业务入口可避免后续返工。
+- 配置属于用户偏好，应放入 `userdata/config/autoexec.json`，与缓存播放状态分离。
+
+### D-017：启动阶段只读封面缓存，Shell 回退按需触发
+
+结论：
+
+- 音乐库启动恢复时，`QueueCoverLoads`、初始 `SelectTrackAsync` 和 `MediaOpened` 均以 `allowShellFallback=false` 执行，只读取 `cache/covers/`。
+- 新导入曲目，以及用户主动选择/切歌/执行上一首下一首时，缓存未命中仍按原流程调用 Windows Shell 缩略图提供程序并写入缓存。
+- 原有 3 路并发、`_coverLoads` 去重、384 像素解码和 `ThumbnailType.Image` 判断保持不变。
+
+原因：
+
+- 有曲库实测表明，主窗口出现后为无缓存曲目批量调用 `GetThumbnailAsync` 会使 Windows 桌面所有图标闪烁一次；只跳过 Shell 缩略图即可消除。
+- 无缓存曲目多数没有可用封面，启动阶段无需每次重复请求 Shell；把 Shell 回退留在明确的导入或用户选择时机，可消除启动闪烁并保留封面功能。
+
+### D-018：静音按钮仅切换字形，无按压视觉反馈
+
+结论：
+
+- `MuteButton` 使用专用 `VolumeIconButtonStyle`，模板只保留 `ContentPresenter`，不定义视觉状态、背景过渡、按压缩放或位移动画。
+- 单击只切换 `VolumeSymbolIcon` 的 `Volume` / `Mute` 字形，不改变背景、边框、前景、图标尺寸或其他界面元素。
+- 滚轮音量调节仍通过 `MuteButton.PointerWheelChanged` 和 `VolumeSlider.PointerWheelChanged` 工作。
+
+原因：
+
+- 静音点击只改变字形，可避免任何按钮按下缩放或背景/画面变化。
+- 自定义无状态模板可确保按钮视觉只由字形切换决定，同时保留按钮的点击、滚轮和自动化行为。
 
 ---
 
@@ -2439,7 +2684,7 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 
 - Windows 音乐缩略图即时读取。
 - 3 路并发。
-- 只保留内存。
+- 只保留内存（`v0.1.0-alpha.3` 起改为 `cache/covers/<TrackID>` 持久化）。
 - 列表、底部栏、正在播放页统一显示。
 
 ### 阶段六：搜索框试验与回退
@@ -2484,6 +2729,21 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - 版本确立为 `0.1.0-alpha.2`，关于页与文档同步；完成 Debug/Release x64 构建、自包含便携包 SHA-256 校验及解压启动验证。
 - 仓库文本统一为 UTF-8（无 BOM）+ LF，`.gitattributes` 强制 `eol=lf`，`MPlayer.sln` 移除 BOM，打包脚本生成的 `.sha256` 固定使用 LF，并重算 14 份第三方许可校验值。
 
+### 阶段十：v0.1.0-alpha.3 应用数据与封面缓存
+
+实现：
+
+- 版本推进为 `0.1.0-alpha.3`，继续按预发布规则启用 `testing` 水印。
+- 应用数据目录重构为 `cache/` 与 `userdata/`：日志、播放状态缓存、封面缓存位于 `cache/`；偏好配置与音乐库位于 `userdata/`。
+- 原 `playback-state.json` 拆分为 `cache/playback-states.json` 与 `userdata/config/autoexec.json`；`library.json` 移至 `userdata/playlists/`，`mplayer.log` 移至 `cache/`。
+- 新增首次启动目录树与默认文件创建、缺失文件/目录静默重建，以及旧版根目录文件的一次性迁移。
+- 新增 `cache/covers/<TrackID>` 封面缓存，保存系统缩略图原始字节并保留 3 路并发与原缩略图读取流程；正缓存由导入/主动选择流程写入，启动阶段只读已有缓存，重启后优先命中。
+- 修复有曲库启动时桌面图标闪烁：启动阶段只读封面缓存，不调用 Shell `GetThumbnailAsync`；Shell 回退收敛到新导入或用户主动选择曲目。
+- 封面缓存的移除/清空清理、孤儿扫描和源文件修改时间失效暂缓到后续版本。
+- 音量滚轮步长接入 `autoexec.json` 的 `volumeWheelStepPercent` 与 `PlayerViewModel.SetVolumeWheelStepPercent(double)`，当前不提供设置 UI，后续直接接入设置页。
+- 静音按钮使用无视觉状态模板，单击只切换 `Volume`/`Mute` 字形，不改变背景、边框、缩放或其他画面；滚轮音量调节保持不变。
+- 同步更新 `HANDBOOK.md`、`README.md`、Debug/Release 构建、便携包与解压启动验证。
+
 ---
 
 ## 22. 常见问题
@@ -2513,11 +2773,11 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 
 ### Q5：封面会在哪里缓存？
 
-应用不缓存封面。
+位于应用数据目录下的 `cache/covers/<TrackID>`。缓存保存系统缩略图返回的原始字节，不转码、不附加扩展名；当前版本不会在移除歌曲或清空音乐库时删除对应缓存。
 
 ### Q6：移除或清空会删除音乐吗？
 
-不会。只修改 `library.json` 和内存集合。
+不会。只修改 `userdata/playlists/library.json` 和内存集合。当前版本也不会删除 `cache/covers/` 中的封面缓存文件。
 
 ### Q7：为什么歌曲启动后自动消失？
 
@@ -2546,17 +2806,19 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 关闭应用后，删除实际数据目录中的：
 
 ```text
-library.json
-playback-state.json
+cache\playback-states.json
+cache\covers\
+userdata\config\autoexec.json
+userdata\playlists\library.json
 ```
 
-如果处于受限环境，数据目录可能在可执行文件旁的 `MPlayerData`，而不是 `%LocalAppData%\MPlayer`。
+需要彻底重置时可直接删除整个应用数据根目录（含 `cache` 与 `userdata`）。如果处于受限环境，数据目录可能在可执行文件旁的 `MPlayerData`，而不是 `%LocalAppData%\MPlayer`。旧版根目录数据会在启动时自动迁移到新结构。
 
 不要删除或移动源音乐文件来达到“重置应用”的目的。
 
 ### Q12：为什么在工具会话里有时数据写到了程序目录？
 
-`AppPaths` 会先探测 `%LocalAppData%\MPlayer` 是否可写。受限会话或只读安装目录下，它会回退到可执行文件旁 `MPlayerData`，再回退到临时目录。
+`AppPaths` 会先探测 `%LocalAppData%\MPlayer` 是否可写。受限会话或只读安装目录下，它会回退到可执行文件旁 `MPlayerData`，再回退到临时目录；选定的数据根目录下再创建 `cache` 与 `userdata` 子目录树。
 
 ### Q13：现在在哪里切换浅色、深色或跟随系统？
 
@@ -2568,7 +2830,7 @@ playback-state.json
 
 ### Q15：为什么拖动进度条时会频繁写状态？
 
-实际写入经过 350ms 节流，不是每个滑块值都立即落盘。
+`cache/playback-states.json` 的实际写入经过 350ms 节流，不是每个滑块值都立即落盘。
 
 ### Q16：外观模式、透明效果和主题色在哪里设置？
 
@@ -2590,6 +2852,24 @@ playback-state.json
 
 WinUI `InfoBar` 默认 Informational 背景自带 alpha，和页面内容叠加后影响可读性。现在将 `InfoBarInformationalSeverityBackgroundBrush` 在控件局部覆盖为 `SolidBackgroundFillColorBase`，浅色/深色都使用不透明主题底色。
 
+### Q21：为什么播放位置和外观设置放在两个文件？
+
+播放位置和当前曲目属于可重建的会话缓存，放在 `cache/playback-states.json`；外观、主题色、音量、循环和随机等属于用户偏好，放在 `userdata/config/autoexec.json`。拆分后缓存可以被独立清理，而不会丢失用户配置或音乐库。
+
+### Q22：移除歌曲会删除封面缓存吗？
+
+当前版本不会。封面缓存的移除/清空清理已列为后续工作；现有行为只保证缓存按 TrackID 命中并可跨重启复用。
+
+### Q23：现在如何修改音量滚轮每档调节的百分比？
+
+当前尚未提供设置 UI。关闭应用后编辑 `userdata/config/autoexec.json`：
+
+```json
+"volumeWheelStepPercent": 5
+```
+
+重新启动后即按每档 5% 调整；默认值为 `2`，`0` 表示禁用滚轮调节，超出 `0`～`100` 的值会被归一化。后续设置页接入后将通过 `PlayerViewModel.SetVolumeWheelStepPercent(double)` 即时保存，无需手动编辑。
+
 ---
 
 ## 23. 后续路线建议
@@ -2601,7 +2881,9 @@ WinUI `InfoBar` 默认 Informational 背景自带 alpha，和页面内容叠加�
 - 把 `LibraryPage`、`NowPlayingPage`、`SettingsPage`、`AppearancePage`、`AboutPage`、`LicensesPage`、`PlayerBar` 拆成独立 `UserControl`，并明确生命周期/卸载边界。
 - 增加 `PlayerViewModel` 自动化测试或纯逻辑 `QueueController`。
 - 为 `PlayerViewModel` 引入显式接口和可注入播放后端。
-- 为 `library.json` / `playback-state.json` 增加 schema version。
+- 为 `volumeWheelStepPercent` 接入设置 UI；当前配置字段和 `SetVolumeWheelStepPercent(double)` 接口已就绪。
+- 为 `userdata/playlists/library.json`、`cache/playback-states.json` 和 `userdata/config/autoexec.json` 增加 schema version。
+- 为封面缓存增加移除/清空清理、启动孤儿扫描和源文件修改时间失效策略。
 - 为 `AccentColorPalette` 解析、状态持久化、透明效果门控及页面转场方向补充自动化测试/帧采样回归。
 - 增加首次启动、空库、长标题、损坏文件、缺失文件测试矩阵。
 
@@ -2609,6 +2891,7 @@ WinUI `InfoBar` 默认 Informational 背景自带 alpha，和页面内容叠加�
 
 - 解析标题、艺术家、专辑、曲目编号和时长。
 - 若需要更可靠的跨格式内嵌封面，再评估 TagLibSharp。
+- 评估直接解析内嵌封面，替换按需 Shell 缩略图回退，避免导入或主动选择未缓存曲目时仍触发 Shell 刷新。
 - 决定是否读取目录封面或 Windows Shell 缩略图回退。
 - 大曲库场景改为仅加载可见项封面。
 - 定期复核 Windows 设置主题色板，必要时更新 36 色静态快照。
@@ -2745,15 +3028,18 @@ THIRD-PARTY-NOTICES/*.txt（不含 SHA256SUMS.txt）
 | 改 UI 事件/窗口行为 | `src/MPlayer.App/MainWindow.xaml.cs` |
 | 改页面/许可转场 | `src/MPlayer.App/MainWindow.xaml.cs` 另见 7.13 页面与许可内容转场 |
 | 改主题色预设/颜色解析 | `src/MPlayer.App/Models/AccentColorOption.cs` |
-| 改外观模式/透明效果/强调色 | `MainWindow.xaml(.cs)` + `PlayerViewModel.cs` + `AppPlaybackState.cs` |
+| 改外观模式/透明效果/强调色 | `MainWindow.xaml(.cs)` + `PlayerViewModel.cs` + `AppPreferences.cs` + `PreferencesService.cs` |
 | 改右下角 InfoBar 样式 | `src/MPlayer.App/MainWindow.xaml` |
 | 改水印叠加层 | `src/MPlayer.App/Controls/WatermarkOverlay.xaml(.cs)` |
 | 改队列/播放规则 | `src/MPlayer.App/ViewModels/PlayerViewModel.cs` |
 | 改 MediaPlayer 封装 | `src/MPlayer.App/Services/PlaybackService.cs` |
 | 改文件扫描/去重 | `src/MPlayer.App/Services/LibraryService.cs` |
-| 改状态字段 | `AppPlaybackState.cs` + `StateService.cs` |
+| 改封面缓存 | `CoverCacheService.cs` + `PlayerViewModel.cs` + `AppPaths.cs` |
+| 改播放状态字段 | `AppPlaybackState.cs` + `PlaybackStateService.cs` |
+| 改用户偏好字段 | `AppPreferences.cs` + `PreferencesService.cs` |
+| 改音量滚轮步长/接口 | `AppPreferences.cs` + `PreferencesService.cs` + `PlayerViewModel.cs` + `MainWindow.xaml.cs` |
 | 改列表项 | `TrackItem.cs` |
-| 改数据目录策略 | `AppPaths.cs` |
+| 改数据目录策略/旧版迁移 | `AppPaths.cs` + `AppDataMigration.cs` |
 | 改构建选项 | `MPlayer.App.csproj` |
 | 制作自包含便携 ZIP | `scripts/Package-Portable.ps1` |
 
@@ -2763,16 +3049,26 @@ THIRD-PARTY-NOTICES/*.txt（不含 SHA256SUMS.txt）
 
 - [ ] Debug x64 构建通过。
 - [ ] Release x64 构建通过。
-- [ ] Release 输出目录没有测试用 `MPlayerData`。
+- [ ] Release 输出目录没有测试用 `MPlayerData`、`cache` 或 `userdata`。
+- [ ] 首次启动自动创建 `cache/`、`cache/covers/`、`userdata/config/`、`userdata/playlists/` 以及默认日志和三个 JSON 文件。
+- [ ] 删除任一目录或文件后重启可静默重建。
+- [ ] 旧版根目录 `library.json`、`playback-state.json`、`mplayer.log` 能迁移并拆分到新位置。
+- [ ] `cache/playback-states.json` 仅保存曲目与位置；`userdata/config/autoexec.json` 仅保存用户设置。
 - [ ] 空音乐库首启正常。
 - [ ] 添加文件/文件夹/拖放正常。
 - [ ] WAV、FLAC、MP3/其他目标格式播放正常。
 - [ ] 自动切歌、上一首、下一首正常。
 - [ ] 搜索、清空、移除正常。
 - [ ] 重启恢复当前曲目、位置、音量、模式和主题。
+- [ ] `userdata/config/autoexec.json` 包含 `volumeWheelStepPercent`（默认 `2`，`0` 禁用）；修改后按该值生效，越界值归一化为 `0`～`100`。
+- [ ] 鼠标悬停在静音按钮或音量滑块控件范围内滚动滚轮时，按配置步长增加/降低音量，并在 0%/100% 正确截断；外部空白不响应。
+- [ ] 单击静音按钮时只切换音量/静音字形，不出现缩放、背景、边框或前景变化；滚轮调节不受影响。
 - [ ] 带封面文件能显示封面。
 - [ ] 无封面文件显示回退。
-- [ ] 不产生封面缓存文件。
+- [ ] 启动阶段只读取已有封面缓存，不调用 Shell 缩略图；未缓存曲目保持回退且不写缓存。
+- [ ] 新导入或用户主动选择时，缓存未命中可按原流程调用 Shell 并写入缓存。
+- [ ] 有封面文件在导入或首次选择后生成 `cache/covers/<TrackID>`，重启后直接命中；无封面文件不生成缓存。
+- [ ] 封面缓存的移除/清空清理、孤儿扫描和源文件修改时间失效仍明确记录为后续工作。
 - [ ] 浅色、深色、跟随系统及标题栏正常。
 - [ ] 窄宽度和矮高度布局正常。
 - [ ] 播放/暂停圆按钮仍为实心 `FontIcon`（`F5B0/F8AE`），其余控制按钮保持官方 `SymbolIcon`。
@@ -2786,7 +3082,7 @@ THIRD-PARTY-NOTICES/*.txt（不含 SHA256SUMS.txt）
 - [ ] `/p:EnableWatermark=true|false` 能够覆盖基于版本的自动判断。
 - [ ] 关于页“在 Github 上查看”能打开默认浏览器访问项目仓库，且界面不显示 URL。
 - [ ] 便携 ZIP 包含完整自包含 .NET 运行时、README、项目许可和全部第三方声明。
-- [ ] 便携 ZIP 不含 PDB、`MPlayerData` 或封面缓存，且 SHA-256 校验文件匹配。
+- [ ] 便携 ZIP 不含 PDB、`MPlayerData`、`cache`、`userdata` 或封面缓存，且 SHA-256 校验文件匹配。
 
 ---
 

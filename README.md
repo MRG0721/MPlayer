@@ -2,15 +2,34 @@
 
 一个使用纯 WinUI 3 / C# 实现的 Windows 11 本地音频播放器，目的是尽可能融入到 Fluent Design 2 里，就像系统组件一样自然。
 
-当前版本：`0.1.0-alpha.2`（早期开发阶段）。
+当前版本：`0.1.0-alpha.3`（早期开发阶段）。
 
 ## 当前功能
 
 比较简陋，没什么高级功能，目前只有基础功能。
-（就是最基本的播放器功能，0.1.0-alpha.2 仍然是早期 MVP，早期开发阶段嘛...）
-0.1.0-alpha.2 更新了 UI/UX，动画优化了一下，整体体验提升了一些，还不错。
+（就是最基本的播放器功能，0.1.0-alpha.3 仍然是早期 MVP，早期开发阶段嘛...）
+0.1.0-alpha.3 重构了应用数据目录，并加入封面磁盘缓存，启动与封面加载更快。
 
 使用的是 MediaPlayer，故实际解码能力由本机 Windows 媒体组件决定。
+
+## 应用数据与缓存
+
+应用首次启动后会自动创建结构化的数据目录，默认位于 `%LocalAppData%\MPlayer`；如果该位置不可写，会回退到可执行文件旁的 `MPlayerData`，再回退到 `%TEMP%\MPlayer`。
+
+```text
+MPlayer/
+├─ cache/
+│  ├─ mplayer.log
+│  ├─ playback-states.json
+│  └─ covers/
+└─ userdata/
+   ├─ config/
+   │  └─ autoexec.json
+   └─ playlists/
+      └─ library.json
+```
+
+`cache` 保存日志、播放状态缓存与按 TrackID 命名的封面缓存；`userdata` 保存用户偏好设置与音乐库。旧版根目录数据会在首次启动时自动迁移。移除歌曲或清空音乐库不会删除源音乐文件。
 
 ## 便携版分发
 
