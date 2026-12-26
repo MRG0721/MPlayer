@@ -256,7 +256,7 @@ AlbumTitle: 文件扩展名，例如 FLAC
 
 ## 4. 仓库结构
 
-当前 23 个源码文件（其中水印组件的 2 个文件仅在 `EnableWatermark=true` 时参与编译）：
+当前 30 个源码文件（其中水印组件的 2 个文件仅在 `EnableWatermark=true` 时参与编译）：
 
 ```text
 MPlayer/
@@ -266,6 +266,7 @@ MPlayer/
 ├─ LICENSE
 ├─ NOTICE
 ├─ THIRD-PARTY-NOTICES/
+├─ .editorconfig
 ├─ .gitignore
 ├─ .gitattributes
 ├─ scripts/
@@ -283,11 +284,18 @@ MPlayer/
       │  └─ WatermarkOverlay.xaml.cs
       ├─ Models/
       │  ├─ AccentColorOption.cs
+      │  ├─ AccentColorPalette.cs
       │  ├─ AppPlaybackState.cs
       │  ├─ AppPreferences.cs
+      │  ├─ AppThemeMode.cs
       │  ├─ LicenseDocument.cs
-      │  ├─ LibraryModels.cs
-      │  └─ TrackItem.cs
+      │  ├─ LibraryRoot.cs
+      │  ├─ LibraryState.cs
+      │  ├─ RepeatMode.cs
+      │  ├─ TrackData.cs
+      │  ├─ TrackEntry.cs
+      │  ├─ TrackItem.cs
+      │  └─ UserNotification.cs
       ├─ Services/
       │  ├─ AppLog.cs
       │  ├─ AppPaths.cs
@@ -322,10 +330,17 @@ MPlayer/
 | `AppLog.cs` | 48 | 轻量文本日志，写入 `cache/mplayer.log` |
 | `TrackItem.cs` | 106 | 列表项、时长文本、内存封面属性 |
 | `LicenseDocument.cs` | 15 | 许可文档注册模型 |
-| `AppPlaybackState.cs` | 27 | 缓存播放状态模型（当前曲目、位置）与共享枚举 |
+| `AppPlaybackState.cs` | 11 | 缓存播放状态模型（当前曲目、位置） |
 | `AppPreferences.cs` | 30 | 用户偏好设置模型与音量滚轮步长默认/范围常量 |
-| `AccentColorOption.cs` | 164 | 36 个 Windows 预设主题色、颜色解析与选择通知 |
-| `LibraryModels.cs` | 38 | 音乐库持久化模型 |
+| `AppThemeMode.cs` | 11 | 外观模式枚举 |
+| `RepeatMode.cs` | 11 | 循环模式枚举 |
+| `UserNotification.cs` | 6 | 用户提示消息模型 |
+| `AccentColorOption.cs` | 66 | 单个主题色选项、色块和选择通知 |
+| `AccentColorPalette.cs` | 104 | 36 个 Windows 预设主题色与颜色解析/规范化 |
+| `LibraryState.cs` | 11 | 音乐库根状态容器 |
+| `LibraryRoot.cs` | 11 | 音乐库目录根模型 |
+| `TrackEntry.cs` | 15 | 音乐库持久化曲目条目 |
+| `TrackData.cs` | 13 | 运行时曲目数据模型 |
 | `App.xaml(.cs)` | 40 | WinUI 应用入口、日志初始化与控件资源 |
 
 生成目录 `bin/`、`obj/`、`.vs/`、`.dotnet-cli/` 和便携数据 `MPlayerData/` 已在 `.gitignore` 中忽略。
@@ -1849,12 +1864,17 @@ record UserNotification(string Message, bool IsError = false)
 
 - 表示 Windows 设置色板中的一个主题色选项。
 - 持有 `Id / Name / ColorHex / SwatchBrush / CheckBrush` 和选择状态通知。
-- `AccentColorPalette` 提供 36 个预设颜色、十六进制颜色解析与规范化。
+- 定义在独立的 `AccentColorOption.cs` 中。
+
+`AccentColorPalette`：
+
+- 定义在独立的 `AccentColorPalette.cs` 中。
+- 提供 36 个预设颜色、十六进制颜色解析与规范化。
 
 `AppPlaybackState`：
 
 - 仅保存 `CurrentTrackId`（默认 `null`）和 `PositionSeconds`（默认 `0`）。
-- 同时持有共享枚举 `RepeatMode` 与 `AppThemeMode` 及 `UserNotification`。
+- 共享枚举 `RepeatMode`、`AppThemeMode` 和提示模型 `UserNotification` 分别定义在独立文件中。
 
 `AppPreferences`：
 
@@ -1985,7 +2005,7 @@ artifacts/
 
 ## 17. 开发与调试指南
 
-仓库内所有文本源文件、项目文件、文档、脚本和第三方许可/声明文本统一使用 UTF-8（无 BOM）与 LF 换行；`.gitattributes` 对当前和计划中的文本类型强制 `eol=lf`，二进制资源保持原始编码。
+仓库内所有文本源文件、项目文件、文档、脚本和第三方许可/声明文本统一使用 UTF-8（无 BOM）与 LF 换行；`.gitattributes` 对当前和计划中的文本类型强制 `eol=lf`，二进制资源保持原始编码。C# 和通用文本风格由根目录 `.editorconfig` 统一，包括文件范围命名空间、私有字段 `_camelCase`、常量/公开成员 PascalCase、大括号、using 排序和空白格式。
 
 ### 17.1 修改 UI
 
@@ -1993,7 +2013,7 @@ artifacts/
 
 - 布局、控件、资源：`MainWindow.xaml`
 - UI 同步：`MainWindow.xaml.cs`
-- 主题色条目与色板模型：`Models/AccentColorOption.cs`
+- 主题色条目与色板模型：`Models/AccentColorOption.cs`、`Models/AccentColorPalette.cs`
 - 页面/许可内容转场：见 7.13 页面与许可内容转场
 - 水印样式与排布：`Controls/WatermarkOverlay.xaml(.cs)`；不要在 `MainWindow` 内复制水印常量或样式
 - 水印构建开关：`MPlayer.App.csproj` 的 `Version` 预发布检测、`EnableWatermark` 显式覆盖、`WATERMARK_ENABLED` 及 `Page`/`Compile Remove` 规则
@@ -2038,7 +2058,10 @@ artifacts/
 
 涉及：
 
-- `LibraryModels.cs`
+- `LibraryState.cs`
+- `LibraryRoot.cs`
+- `TrackEntry.cs`
+- `TrackData.cs`
 - `AppPlaybackState.cs`
 - `AppPreferences.cs`
 - `PlayerViewModel.cs`
@@ -3044,7 +3067,7 @@ THIRD-PARTY-NOTICES/*.txt（不含 SHA256SUMS.txt）
 | 改布局/视觉 | `src/MPlayer.App/MainWindow.xaml` |
 | 改 UI 事件/窗口行为 | `src/MPlayer.App/MainWindow.xaml.cs` |
 | 改页面/许可转场 | `src/MPlayer.App/MainWindow.xaml.cs` 另见 7.13 页面与许可内容转场 |
-| 改主题色预设/颜色解析 | `src/MPlayer.App/Models/AccentColorOption.cs` |
+| 改主题色预设/颜色解析 | `src/MPlayer.App/Models/AccentColorPalette.cs` |
 | 改外观模式/透明效果/强调色 | `MainWindow.xaml(.cs)` + `PlayerViewModel.cs` + `AppPreferences.cs` + `PreferencesService.cs` |
 | 改右下角 InfoBar 样式 | `src/MPlayer.App/MainWindow.xaml` |
 | 改水印叠加层 | `src/MPlayer.App/Controls/WatermarkOverlay.xaml(.cs)` |

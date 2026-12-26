@@ -21,10 +21,10 @@ public sealed class LibraryService
         ".opus"
     ];
 
-    private static readonly HashSet<string> SupportedExtensionSet =
+    private static readonly HashSet<string> _supportedExtensionSet =
         new(SupportedExtensions, StringComparer.OrdinalIgnoreCase);
 
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    private static readonly JsonSerializerOptions _jsonOptions = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true
     };
@@ -366,7 +366,7 @@ public sealed class LibraryService
     }
 
     private static bool IsSupportedFile(string path) =>
-        SupportedExtensionSet.Contains(Path.GetExtension(path));
+        _supportedExtensionSet.Contains(Path.GetExtension(path));
 
     private static string BuildTrackId(string rootId, string relativePath)
     {
@@ -385,7 +385,7 @@ public sealed class LibraryService
             }
 
             var json = File.ReadAllText(_statePath);
-            return JsonSerializer.Deserialize<LibraryState>(json, JsonOptions)
+            return JsonSerializer.Deserialize<LibraryState>(json, _jsonOptions)
                 ?? new LibraryState();
         }
         catch
@@ -403,7 +403,7 @@ public sealed class LibraryService
         }
 
         var temporaryPath = _statePath + ".tmp";
-        File.WriteAllText(temporaryPath, JsonSerializer.Serialize(_state, JsonOptions));
+        File.WriteAllText(temporaryPath, JsonSerializer.Serialize(_state, _jsonOptions));
         File.Move(temporaryPath, _statePath, true);
     }
 }

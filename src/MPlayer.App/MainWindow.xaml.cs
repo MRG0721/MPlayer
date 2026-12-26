@@ -30,7 +30,7 @@ namespace MPlayer;
 
 public sealed partial class MainWindow : Window
 {
-    private static readonly Uri GithubRepositoryUri =
+    private static readonly Uri _githubRepositoryUri =
         new("https://github.com/MRG0721/MPlayer");
 
     private const double VerticalPageSlideDistance = 140;
@@ -405,7 +405,7 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            if (!await Launcher.LaunchUriAsync(GithubRepositoryUri))
+            if (!await Launcher.LaunchUriAsync(_githubRepositoryUri))
             {
                 ShowInfo("无法打开浏览器。", InfoBarSeverity.Error);
             }

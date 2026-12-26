@@ -11,8 +11,8 @@ public static class LicenseRegistry
 {
     private const string ResourcePrefix = "MPlayer.EmbeddedLicenses.";
 
-    private static readonly Assembly ResourceAssembly = typeof(LicenseRegistry).Assembly;
-    private static readonly Dictionary<string, string> TextCache = new(StringComparer.Ordinal);
+    private static readonly Assembly _resourceAssembly = typeof(LicenseRegistry).Assembly;
+    private static readonly Dictionary<string, string> _textCache = new(StringComparer.Ordinal);
 
     public static LicenseDocument[] Documents { get; } =
     [
@@ -116,7 +116,7 @@ public static class LicenseRegistry
 
     public static string LoadText(LicenseDocument document)
     {
-        if (TextCache.TryGetValue(document.Id, out var cached))
+        if (_textCache.TryGetValue(document.Id, out var cached))
         {
             return cached;
         }
@@ -134,14 +134,14 @@ public static class LicenseRegistry
                     $"License document '{document.Id}' has no embedded resource.");
             }
 
-            using var stream = ResourceAssembly.GetManifestResourceStream(document.ResourceName)
+            using var stream = _resourceAssembly.GetManifestResourceStream(document.ResourceName)
                 ?? throw new InvalidOperationException(
                     $"Embedded license resource was not found: {document.ResourceName}");
             using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
             text = (document.Header ?? string.Empty) + reader.ReadToEnd();
         }
 
-        TextCache[document.Id] = text;
+        _textCache[document.Id] = text;
         return text;
     }
 }

@@ -5,7 +5,7 @@ namespace MPlayer.Services;
 
 public static class AppLog
 {
-    private static readonly object Gate = new();
+    private static readonly object _gate = new();
 
     public static void EnsureLogFile()
     {
@@ -35,7 +35,7 @@ public static class AppLog
             Directory.CreateDirectory(AppPaths.CacheDirectory);
             var line = $"{DateTimeOffset.Now:O} [{level}] {message}{Environment.NewLine}";
 
-            lock (Gate)
+            lock (_gate)
             {
                 File.AppendAllText(AppPaths.LogPath, line);
             }

@@ -9,7 +9,7 @@ namespace MPlayer.Services;
 
 public sealed class PreferencesService
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    private static readonly JsonSerializerOptions _jsonOptions = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
         Converters =
@@ -32,7 +32,7 @@ public sealed class PreferencesService
             }
 
             var json = File.ReadAllText(_statePath);
-            var preferences = JsonSerializer.Deserialize<AppPreferences>(json, JsonOptions);
+            var preferences = JsonSerializer.Deserialize<AppPreferences>(json, _jsonOptions);
             if (preferences is not null)
             {
                 return preferences;
@@ -55,7 +55,7 @@ public sealed class PreferencesService
         {
             Directory.CreateDirectory(AppPaths.ConfigDirectory);
             var temporaryPath = _statePath + ".tmp";
-            File.WriteAllText(temporaryPath, JsonSerializer.Serialize(preferences, JsonOptions));
+            File.WriteAllText(temporaryPath, JsonSerializer.Serialize(preferences, _jsonOptions));
             File.Move(temporaryPath, _statePath, true);
         }
         catch (Exception exception)

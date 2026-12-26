@@ -9,7 +9,7 @@ namespace MPlayer.Services;
 
 public sealed class PlaybackStateService
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    private static readonly JsonSerializerOptions _jsonOptions = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
         Converters =
@@ -32,7 +32,7 @@ public sealed class PlaybackStateService
             }
 
             var json = File.ReadAllText(_statePath);
-            var state = JsonSerializer.Deserialize<AppPlaybackState>(json, JsonOptions);
+            var state = JsonSerializer.Deserialize<AppPlaybackState>(json, _jsonOptions);
             if (state is not null)
             {
                 return state;
@@ -55,7 +55,7 @@ public sealed class PlaybackStateService
         {
             Directory.CreateDirectory(AppPaths.CacheDirectory);
             var temporaryPath = _statePath + ".tmp";
-            File.WriteAllText(temporaryPath, JsonSerializer.Serialize(state, JsonOptions));
+            File.WriteAllText(temporaryPath, JsonSerializer.Serialize(state, _jsonOptions));
             File.Move(temporaryPath, _statePath, true);
         }
         catch (Exception exception)

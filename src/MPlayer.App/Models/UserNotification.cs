@@ -1,0 +1,6 @@
+// Copyright 2026 MRG0721
+// SPDX-License-Identifier: Apache-2.0
+
+namespace MPlayer.Models;
+
+public sealed record UserNotification(string Message, bool IsError = false);

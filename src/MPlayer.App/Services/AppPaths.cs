@@ -5,10 +5,10 @@ namespace MPlayer.Services;
 
 public static class AppPaths
 {
-    private static readonly Lazy<string> ResolvedDataDirectory =
+    private static readonly Lazy<string> _resolvedDataDirectory =
         new(ResolveDataDirectory);
 
-    public static string DataDirectory => ResolvedDataDirectory.Value;
+    public static string DataDirectory => _resolvedDataDirectory.Value;
 
     public static string CacheDirectory => Path.Combine(DataDirectory, "cache");
 
