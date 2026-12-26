@@ -55,6 +55,14 @@ public sealed partial class MainWindow : Window
         _uiSettings = new UISettings();
         InitializeComponent();
         ShowOnlyPageInHost(LibraryPage);
+        LibraryPage.SetItemsSource(ViewModel.FilteredTracks);
+        LibraryPage.SearchTextChanged += LibraryPage_SearchTextChanged;
+        LibraryPage.PlayAllRequested += LibraryPage_PlayAllRequested;
+        LibraryPage.TrackSelected += LibraryPage_TrackSelected;
+        LibraryPage.RemoveTrackRequested += LibraryPage_RemoveTrackRequested;
+        LibraryPage.ClearLibraryRequested += LibraryPage_ClearLibraryRequested;
+        LibraryPage.OpenFilesRequested += LibraryPage_OpenFilesRequested;
+        LibraryPage.OpenFolderRequested += LibraryPage_OpenFolderRequested;
         AboutPage.BackRequested += AboutPage_BackRequested;
         AboutPage.OpenSourceLicensesRequested +=
             AboutPage_OpenSourceLicensesRequested;
@@ -993,69 +1001,41 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void SearchBox_TextChanged(
-        AutoSuggestBox sender,
-        AutoSuggestBoxTextChangedEventArgs args)
+    private void LibraryPage_SearchTextChanged(string query)
     {
-        ViewModel.ApplySearch(sender.Text);
+        ViewModel.ApplySearch(query);
     }
 
-    private async void PlayAllButton_Click(object sender, RoutedEventArgs e)
+    private async void LibraryPage_PlayAllRequested()
     {
         await ViewModel.PlayAllAsync();
     }
 
-    private async void TrackList_ItemClick(object sender, ItemClickEventArgs e)
+    private async void LibraryPage_TrackSelected(TrackItem track)
     {
-        if (e.ClickedItem is TrackItem track)
-        {
-            await ViewModel.SelectTrackAsync(track, autoplay: true, TimeSpan.Zero);
-        }
+        await ViewModel.SelectTrackAsync(track, autoplay: true, TimeSpan.Zero);
     }
 
-    private async void RemoveTrackButton_Click(object sender, RoutedEventArgs e)
+    private async void LibraryPage_RemoveTrackRequested(string trackId)
     {
-        if (sender is not Button { Tag: string trackId })
-        {
-            return;
-        }
-
         if (await ViewModel.RemoveTrackAsync(trackId))
         {
             ShowInfo("已从音乐库移除。");
         }
     }
 
-    private async void ClearLibraryButton_Click(object sender, RoutedEventArgs e)
+    private void LibraryPage_ClearLibraryRequested()
     {
-        if (!ViewModel.HasTracks)
-        {
-            return;
-        }
-
-        var dialog = new ContentDialog
-        {
-            XamlRoot = RootGrid.XamlRoot,
-            Title = "清空音乐库？",
-            Content = "播放队列会被清空，但电脑中的音乐文件不会被删除。",
-            PrimaryButtonText = "清空",
-            CloseButtonText = "取消",
-            DefaultButton = ContentDialogButton.Close
-        };
-
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
-        {
-            ViewModel.ClearLibrary();
-            ShowInfo("音乐库已清空。");
-        }
+        ViewModel.ClearLibrary();
+        ShowInfo("音乐库已清空。");
     }
 
-    private async void OpenFilesButton_Click(object sender, RoutedEventArgs e)
+    private async void LibraryPage_OpenFilesRequested()
     {
         await OpenFilesAsync();
     }
 
-    private async void OpenFolderButton_Click(object sender, RoutedEventArgs e)
+    private async void LibraryPage_OpenFolderRequested()
     {
         await OpenFolderAsync();
     }
@@ -1131,55 +1111,18 @@ public sealed partial class MainWindow : Window
             _compactHeight = compactHeight;
             PlayerBar.SetCompactHeight(compactHeight);
             NowPlayingPage.SetCompactHeight(compactHeight);
-            LibraryPage.Padding = compactHeight
-                ? new Thickness(20, 12, 20, 14)
-                : new Thickness(28, 18, 28, 18);
+            LibraryPage.SetCompactHeight(compactHeight);
         }
     }
 
     private void UpdateLibraryLayout()
     {
-        var hasTracks = ViewModel.HasTracks;
-        var hasVisibleTracks = ViewModel.HasVisibleTracks;
-        var hasSearch = !string.IsNullOrWhiteSpace(ViewModel.SearchQuery);
-
-        QueueCountText.Text = ViewModel.TrackCount.ToString();
-        ClearLibraryButton.IsEnabled = hasTracks;
-        TrackTableHeader.Visibility = hasTracks ? Visibility.Visible : Visibility.Collapsed;
-        EmptyLibraryPanel.Visibility = hasTracks ? Visibility.Collapsed : Visibility.Visible;
-        NoSearchResultsPanel.Visibility = hasTracks && !hasVisibleTracks
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-        TrackList.Visibility = hasVisibleTracks ? Visibility.Visible : Visibility.Collapsed;
-
-        if (!hasTracks)
-        {
-            OverviewSubtitleText.Text = "打开本地音乐文件或文件夹";
-        }
-        else if (hasSearch)
-        {
-            OverviewSubtitleText.Text =
-                $"{ViewModel.TrackCount} 首歌曲 · 找到 {ViewModel.VisibleTrackCount} 首";
-        }
-        else
-        {
-            OverviewSubtitleText.Text = $"{ViewModel.TrackCount} 首歌曲 · 本地媒体库";
-        }
-
-        if (!hasVisibleTracks
-            || ViewModel.CurrentTrack is null
-            || !ViewModel.FilteredTracks.Contains(ViewModel.CurrentTrack))
-        {
-            TrackList.SelectedItem = null;
-        }
-        else
-        {
-            TrackList.SelectedItem = ViewModel.CurrentTrack;
-        }
+        LibraryPage.UpdateState(ViewModel);
     }
 
     private void UpdateUiState()
     {
+        LibraryPage.UpdateSelection(ViewModel);
         var track = ViewModel.CurrentTrack;
         NowPlayingPage.UpdateState(
             track,
@@ -1188,13 +1131,6 @@ public sealed partial class MainWindow : Window
             ViewModel.PlaybackStatusText,
             track?.CoverImage);
         PlayerBar.UpdateState(ViewModel);
-        PlayAllButton.IsEnabled = ViewModel.HasTracks;
-
-        if (ViewModel.CurrentTrack is not null
-            && ViewModel.FilteredTracks.Contains(ViewModel.CurrentTrack))
-        {
-            TrackList.SelectedItem = ViewModel.CurrentTrack;
-        }
     }
 
     private void ShowInfo(

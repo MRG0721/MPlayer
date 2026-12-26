@@ -1,7 +1,7 @@
 # MPlayer 项目手册
 
 > 文档基准日期：2026-12-26
-> 适用版本：`0.1.0-alpha.7`（早期开发阶段）
+> 适用版本：`0.1.0-alpha.8`（早期开发阶段）
 
 本文档是 MPlayer 的全量工程手册，记录当前代码的真实行为、架构、数据格式、构建方式、设计决策、验证记录、已知限制和维护方法。`README.md` 是快速入口，本手册是项目的事实基线。
 
@@ -163,7 +163,7 @@ AlbumTitle: 文件扩展名，例如 FLAC
 ### 2.8 关于与开放源代码许可
 
 - 侧栏底部“设置”页提供“关于”和“外观”两个入口。
-- 关于页显示应用图标、名称、`版本 0.1.0-alpha.7 · 早期开发阶段`、`Copyright 2026 MRG0721` 和 Apache-2.0 范围。
+- 关于页显示应用图标、名称、`版本 0.1.0-alpha.8 · 早期开发阶段`、`Copyright 2026 MRG0721` 和 Apache-2.0 范围。
 - 关于页顶部提供返回设置按钮。
 - “开放源代码许可”入口打开应用内许可页。
 - “在 Github 上查看”入口使用系统默认浏览器打开 `https://github.com/MRG0721/MPlayer`，URL 不显示在界面上。
@@ -227,7 +227,7 @@ AlbumTitle: 文件扩展名，例如 FLAC
 <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
 <RootNamespace>MPlayer</RootNamespace>
 <AssemblyName>MPlayer</AssemblyName>
-<Version>0.1.0-alpha.7</Version>
+<Version>0.1.0-alpha.8</Version>
 <InformationalVersion>$(Version)</InformationalVersion>
 <Platforms>x64</Platforms>
 <PlatformTarget>x64</PlatformTarget>
@@ -246,7 +246,7 @@ AlbumTitle: 文件扩展名，例如 FLAC
 
 - `NuGetAudit=false` 是为了在受限网络环境中避免还原时持续访问 NuGet 漏洞源。
 - `<InformationalVersion>` 直接引用 `$(Version)`，因此关于页显示版本与预发布水印判断保持一致；`AssemblyVersion`/`FileVersion` 仍按发布策略单独维护。
-- `EnableWatermark` 未由外部指定时，根据 `Version` 是否包含 `-` 自动计算：`0.1.0-alpha.7`、`0.3.0-beta.3`、`1.2.0-rc.2` 启用，`0.1.0`、`0.2.0` 等稳定版本禁用。
+- `EnableWatermark` 未由外部指定时，根据 `Version` 是否包含 `-` 自动计算：`0.1.0-alpha.8`、`0.3.0-beta.3`、`1.2.0-rc.2` 启用，`0.1.0`、`0.2.0` 等稳定版本禁用。
 - 可在命令行用 `/p:EnableWatermark=true` 强制启用，或用 `/p:EnableWatermark=false` 强制禁用；这类覆盖仅限本地诊断，正式稳定版不得强制启用。
 - 仅 `EnableWatermark=true` 时定义 `WATERMARK_ENABLED`，并保留 `Controls/WatermarkOverlay.xaml(.cs)` 的 `Page`/`Compile` 项；禁用时会移除这两个构建项。
 - 项目没有显式 `Microsoft.Web.WebView2` 包引用；输出目录中的 `WebView2Loader.dll` 是 Windows App SDK/WinUI 依赖链的传递产物，应用当前不使用 WebView。
@@ -256,7 +256,7 @@ AlbumTitle: 文件扩展名，例如 FLAC
 
 ## 4. 仓库结构
 
-当前 43 个源码文件（其中水印组件的 2 个文件仅在 `EnableWatermark=true` 时参与编译）：
+当前 45 个源码文件（其中水印组件的 2 个文件仅在 `EnableWatermark=true` 时参与编译）：
 
 ```text
 MPlayer/
@@ -316,6 +316,8 @@ MPlayer/
          ├─ AboutPage.xaml.cs
          ├─ AppearancePage.xaml
          ├─ AppearancePage.xaml.cs
+         ├─ LibraryPage.xaml
+         ├─ LibraryPage.xaml.cs
          ├─ LicensesPage.xaml
          ├─ LicensesPage.xaml.cs
          ├─ NowPlayingPage.xaml
@@ -330,17 +332,19 @@ MPlayer/
 |---|---:|---|
 | `MPlayer.App.csproj` | 95 | 目标框架、版本、依赖、水印条件、许可资源与发布资源规则 |
 | `app.manifest` | 21 | PerMonitorV2 DPI 与长路径感知 |
-| `MainWindow.xaml` | 590 | 主窗口、音乐库页、拖放覆盖层、InfoBar、页面宿主与剩余样式 |
-| `MainWindow.xaml.cs` | 1232 | 音乐库 UI 同步、选择器、拖放、响应式布局、主题/透明/强调色应用、页面导航和转场、条件水印挂载 |
+| `MainWindow.xaml` | 217 | 主窗口壳层、导航/页面宿主、拖放覆盖层、InfoBar 与导航按钮样式 |
+| `MainWindow.xaml.cs` | 1168 | 选择器、拖放、响应式布局、主题/透明/强调色应用、页面导航和转场、独立控件事件协调、条件水印挂载 |
 | `PlayerBar.xaml` | 218 | 底部播放栏、曲目信息、播放控制、进度和音量控件 |
 | `PlayerBar.xaml.cs` | 198 | 播放栏状态同步、交互事件、滑块与音量滚轮逻辑 |
 | `WatermarkOverlay.xaml` | 34 | 水印叠加层视觉样式与倾斜画布 |
 | `WatermarkOverlay.xaml.cs` | 91 | 水印挂载、重复排布、窗口尺寸响应与裁剪 |
-| `ControlStyles.xaml` | 76 | 应用级共享按钮与切换按钮样式（图标、音量、小图标、色板、切换按钮） |
+| `ControlStyles.xaml` | 85 | 应用级共享按钮、切换按钮与歌曲列表项样式 |
 | `AboutPage.xaml` | 174 | 独立关于页布局、版本信息和外部入口 |
 | `AboutPage.xaml.cs` | 74 | 版本显示、返回/许可导航事件与 GitHub 外链 |
 | `AppearancePage.xaml` | 220 | 独立外观页的模式、透明效果与主题色布局 |
 | `AppearancePage.xaml.cs` | 150 | 外观状态同步、选项管理、系统色块和交互事件 |
+| `LibraryPage.xaml` | 373 | 独立音乐库页布局、搜索、概览、列表与空状态 |
+| `LibraryPage.xaml.cs` | 162 | 音乐库状态同步、搜索/选择/移除/清空/打开请求事件 |
 | `LicensesPage.xaml` | 129 | 独立许可页列表与文档查看布局 |
 | `LicensesPage.xaml.cs` | 206 | 许可条目加载、文档选择/转场与视口裁剪 |
 | `NowPlayingPage.xaml` | 138 | 独立正在播放页布局 |
@@ -383,7 +387,7 @@ App
 │  └─ cache/mplayer.log
 └─ MainWindow (XAML + code-behind)
    ├─ NavigationView / PageHost
-   │  ├─ LibraryPage（MainWindow 内联）
+   │  ├─ LibraryPage（Views/LibraryPage）
    │  ├─ NowPlayingPage（Views/NowPlayingPage）
    │  ├─ SettingsPage（Views/SettingsPage）
    │  ├─ AppearancePage（Views/AppearancePage）
@@ -417,7 +421,8 @@ App
 
 - `MainWindow.xaml`：声明式视觉结构。
 - `MainWindow.xaml.cs`：只做 UI 编排和平台入口，不直接管理音频。
-- `Resources/ControlStyles.xaml`：应用级共享控件样式；当前提供 `IconButtonStyle` 和 `ColorSwatchButtonStyle`，由 `App.xaml` 合并，供主窗口和独立页面共同使用。
+- `Resources/ControlStyles.xaml`：应用级共享控件样式；当前提供图标按钮、音量按钮、图标切换按钮、小图标按钮、色板按钮和歌曲列表项样式，由 `App.xaml` 合并。
+- `Views/LibraryPage`：独立音乐库页 `UserControl`，负责搜索、概览、歌曲列表、空状态和清空确认，通过事件请求搜索、播放、移除、清空和打开文件/文件夹。
 - `Views/SettingsPage`：独立设置页 `UserControl`，只负责外观/关于入口布局并发出导航请求事件。
 - `Views/AppearancePage`：独立外观页 `UserControl`，自己管理三个模式项、36 个主题色选项、选中状态和系统色块；实际主题、Mica 与强调色资源仍由 `MainWindow` 应用。
 - `Views/AboutPage`：独立关于页 `UserControl`，自己处理版本显示、GitHub 外链和导航请求事件，不直接操作 `MainWindow`。
@@ -439,13 +444,13 @@ App
 
 当前模式是：
 
-- `TrackList.ItemsSource` 通过 `x:Bind ViewModel.FilteredTracks` 绑定 `ObservableCollection<TrackItem>`。
+- `MainWindow` 通过 `LibraryPage.SetItemsSource(ViewModel.FilteredTracks)` 将 `ObservableCollection<TrackItem>` 提供给独立音乐库页。
 - `TrackItem` 实现 `INotifyPropertyChanged`，用于 `DurationText` 和 `CoverImage`。
-- `AccentColorItemsControl.ItemsSource` 绑定 36 个 `AccentColorOption`；该模型实现 `INotifyPropertyChanged`，用于更新选中环与对勾可见性。
+- `AppearancePage` 内部的 `AccentColorItemsControl.ItemsSource` 绑定 36 个 `AccentColorOption`；该模型实现 `INotifyPropertyChanged`，用于更新选中环与对勾可见性。
 - `PlayerViewModel` 通过 `StateChanged`、`LibraryChanged`、`Notification` 事件通知窗口。
-- `MainWindow.UpdateUiState()`、`UpdateLibraryLayout()` 和 `UpdateAppearancePage()` 直接操作命名控件。
+- `MainWindow.UpdateLibraryLayout()` 委托 `LibraryPage.UpdateState`，`UpdateUiState()` 委托 `LibraryPage.UpdateSelection`、`NowPlayingPage.UpdateState` 和 `PlayerBar.UpdateState`，`UpdateAppearancePage()` 委托 `AppearancePage.UpdateState`。
 
-这种模式代码量较小、行为直观；目前只有音乐库页仍内联在 `MainWindow.xaml`，其余页面、正在播放页、底部播放栏和水印均已拆为独立控件。
+这种模式代码量较小、行为直观；所有页面、正在播放页、底部播放栏和水印均已拆为独立控件，`MainWindow` 只保留窗口壳层、导航、拖放、InfoBar 和事件协调。
 
 ---
 
@@ -463,8 +468,8 @@ App
 
 1. 先创建 `PlayerViewModel`。
 2. 创建 `UISettings` 并调用 `InitializeComponent()`。
-3. 只将音乐库页面挂载到 `PageHost`；独立构造 `NowPlayingPage`、`SettingsPage`、`AppearancePage`、`AboutPage`、`LicensesPage` 和 `PlayerBar`，并初始化 36 个主题色选项、版本信息与 17 个许可条目。
-4. 订阅 ViewModel 事件、独立页面的导航/外观事件、播放栏操作事件，以及系统透明效果/强调色变化事件。
+3. 所有页面和 `PlayerBar` 均作为独立控件构造；只将 `LibraryPage` 挂载到 `PageHost`，为它设置 `FilteredTracks` 数据源，并初始化 36 个主题色选项、版本信息与 17 个许可条目。
+4. 订阅 ViewModel 事件、`LibraryPage` 的搜索/播放/移除/清空/打开请求、其他页面导航与外观事件、播放栏操作事件，以及系统透明效果/强调色变化事件。
 5. 设置 `MicaBackdrop`，类型为 `MicaKind.Base`。
 6. 开启自定义标题栏：
    - `ExtendsContentIntoTitleBar=true`
@@ -590,7 +595,7 @@ PaneFooter：
 
 ### 7.4 音乐库页面
 
-`LibraryPage` 三行：
+由 `src/MPlayer.App/Views/LibraryPage.xaml(.cs)` 独立承载，三行：
 
 #### 顶部标题行
 
@@ -819,7 +824,7 @@ PaneFooter：
 - 实现于 `src/MPlayer.App/Views/AboutPage.xaml(.cs)`，是独立 `UserControl`。
 - 作为设置子页，顶部提供返回设置按钮。
 - 72×72 应用图标。
-- MPlayer、产品说明、`0.1.0-alpha.7` 信息版本和早期开发阶段标识。
+- MPlayer、产品说明、`0.1.0-alpha.8` 信息版本和早期开发阶段标识。
 - 卡片显示 `Copyright 2026 MRG0721` 与“源代码的原创部分采用 Apache License 2.0 许可”。
 - `OpenSourceLicensesButton` 打开应用内许可页。
 - `ViewOnGithubButton` 位于许可入口下方，显示“在 Github 上查看”，点击后使用默认浏览器打开项目仓库，不在界面展示 URL。
@@ -861,7 +866,7 @@ PaneFooter：
 
 以上方向、位移、时长、缓动、全不透明进入、无固定延迟、前台单页挂载、Storyboard 停止和裁切要求作为强制规范。
 
-`PageHost.Children` 在任意时刻只挂载当前前台页面。切出页面会先停止关联动画、复位透明度和位移、设为 `Collapsed`，再从 `PageHost` 中移除，使其退出布局、渲染、命中测试和无障碍树；再次进入时先写入起始偏移，再重新挂载并启动转场，避免首帧闪出终态。页面对象仍由 `MainWindow.xaml` 中的 `x:Name` 字段持有，移除可视化树释放的是页面布局与合成资源，而不是销毁托管页面对象本身。许可内容转场由 `LicensesPage` 自己停止、复位并在页面重新显示时重建；目前只有音乐库页仍内联在 `MainWindow.xaml`，其余页面和播放栏均为独立控件。
+`PageHost.Children` 在任意时刻只挂载当前前台页面。切出页面会先停止关联动画、复位透明度和位移、设为 `Collapsed`，再从 `PageHost` 中移除，使其退出布局、渲染、命中测试和无障碍树；再次进入时先写入起始偏移，再重新挂载并启动转场，避免首帧闪出终态。页面对象仍由 `MainWindow.xaml` 中的 `x:Name` 字段持有，移除可视化树释放的是页面布局与合成资源，而不是销毁托管页面对象本身。许可内容转场由 `LicensesPage` 自己停止、复位并在页面重新显示时重建；所有页面和播放栏均为独立控件。
 
 ---
 
@@ -2038,10 +2043,10 @@ artifacts/
 2. 执行 .NET 与 Windows App SDK 双重自包含发布，并通过 csproj 的 `CopyWinUIResourcesToPublish` 目标补齐发布流程遗漏的项目 XBF/PRI 资源；XBF 按相对目录复制，当前覆盖根目录、`Controls/`、`Resources/` 和 `Views/`。
 3. 删除所有 `.pdb` 和可能出现的 `MPlayerData/`。
 4. 复制 `README.md` 到发布目录，并保留 `LICENSE`、`NOTICE`、`THIRD-PARTY-NOTICES/`。
-5. 校验 `MPlayer.exe`、核心运行时文件、`App.xbf`、`MainWindow.xbf`、`Controls\PlayerBar.xbf`、`Resources\ControlStyles.xbf`、`Views\AboutPage.xbf`、`Views\AppearancePage.xbf`、`Views\LicensesPage.xbf`、`Views\NowPlayingPage.xbf`、`Views\SettingsPage.xbf`、`MPlayer.pri`（预发布版还包含 `Controls\WatermarkOverlay.xbf`）、`includedFrameworks` 及对应版本的 .NET Runtime 许可证/第三方声明。
+5. 校验 `MPlayer.exe`、核心运行时文件、`App.xbf`、`MainWindow.xbf`、`Controls\PlayerBar.xbf`、`Resources\ControlStyles.xbf`、`Views\AboutPage.xbf`、`Views\AppearancePage.xbf`、`Views\LibraryPage.xbf`、`Views\LicensesPage.xbf`、`Views\NowPlayingPage.xbf`、`Views\SettingsPage.xbf`、`MPlayer.pri`（预发布版还包含 `Controls\WatermarkOverlay.xbf`）、`includedFrameworks` 及对应版本的 .NET Runtime 许可证/第三方声明。
 6. 以单一顶层目录压缩 ZIP，并生成 LF 换行的 SHA-256 校验文件。
 
-`artifacts/` 已被 `.gitignore` 忽略，不提交到仓库。水印仍由 `Version` 自动决定：当前 `0.1.0-alpha.7` 为预发布版本，构建/发布时自动包含水印；正式稳定版不包含。
+`artifacts/` 已被 `.gitignore` 忽略，不提交到仓库。水印仍由 `Version` 自动决定：当前 `0.1.0-alpha.8` 为预发布版本，构建/发布时自动包含水印；正式稳定版不包含。
 
 ---
 
@@ -2053,7 +2058,8 @@ artifacts/
 
 主要改动位置：
 
-- 主窗口、音乐库页和共享布局：`MainWindow.xaml(.cs)`
+- 主窗口壳层、导航和共享布局：`MainWindow.xaml(.cs)`
+- 独立音乐库页：`Views/LibraryPage.xaml(.cs)`
 - 独立正在播放页：`Views/NowPlayingPage.xaml(.cs)`
 - 独立底部播放栏：`Controls/PlayerBar.xaml(.cs)`
 - 独立设置页：`Views/SettingsPage.xaml(.cs)`
@@ -2237,12 +2243,12 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 
 - Debug x64：多次无警告通过。
 - Release x64：最终版本无警告通过。
-- 当前 `0.1.0-alpha.7` 的 Debug x64 与 Release x64 构建均通过。
+- 当前 `0.1.0-alpha.8` 的 Debug x64 与 Release x64 构建均通过。
 - 加入独立水印控件与 GitHub 外链入口后，Debug/Release x64 再次通过。
-- 版本条件验证：当前 `0.1.0-alpha.7` 在 Debug/Release 的 MSBuild 项中均包含 `Controls/WatermarkOverlay.xaml(.cs)` 且定义 `WATERMARK_ENABLED`。
+- 版本条件验证：当前 `0.1.0-alpha.8` 在 Debug/Release 的 MSBuild 项中均包含 `Controls/WatermarkOverlay.xaml(.cs)` 且定义 `WATERMARK_ENABLED`。
 - 稳定版验证：MSBuild 评估 `/p:Version=0.1.0` 时，Debug/Release 均移除水印的 `Page`/`Compile` 项且不定义 `WATERMARK_ENABLED`。
 - 预发布版本验证：`/p:Version=0.3.0-beta.3` 与 `/p:Version=1.2.0-rc.2` 均自动启用 `EnableWatermark`；`/p:EnableWatermark=true|false` 可覆盖版本判断。
-- 当前 `0.1.0-alpha.7` 的 Debug 与 Release 构建后，两个输出程序集均包含 `WatermarkOverlay`/`MPlayer.Controls` 符号，输出目录均包含 `Controls\WatermarkOverlay.xbf`。
+- 当前 `0.1.0-alpha.8` 的 Debug 与 Release 构建后，两个输出程序集均包含 `WatermarkOverlay`/`MPlayer.Controls` 符号，输出目录均包含 `Controls\WatermarkOverlay.xbf`。
 - 当前 Release 可执行文件可启动并显示空状态。
 
 ### 18.2 音频播放
@@ -2324,7 +2330,7 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 ### 18.9 关于页与内嵌许可
 
 - “设置 → 关于”入口能打开关于页，顶部返回按钮可回到设置。
-- 关于页显示 `版本 0.1.0-alpha.7 · 早期开发阶段` 与 `Copyright 2026 MRG0721`。
+- 关于页显示 `版本 0.1.0-alpha.8 · 早期开发阶段` 与 `Copyright 2026 MRG0721`。
 - “开放源代码许可”页显示 17 个文档。
 - MPlayer 许可文档以 `Copyright 2026 MRG0721` 和 Apache-2.0 开头。
 - 选择 Windows App SDK 第三方声明时，334,621 字符的文本可从内嵌资源加载。
@@ -2333,7 +2339,7 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 
 ### 18.10 水印与 GitHub 外链
 
-- 水印拆为独立 `WatermarkOverlay` 后，Debug/Release x64 构建通过；当前预发布版 `0.1.0-alpha.7` 在两种配置下均包含水印，Release 可启动并保持响应。
+- 水印拆为独立 `WatermarkOverlay` 后，Debug/Release x64 构建通过；当前预发布版 `0.1.0-alpha.8` 在两种配置下均包含水印，Release 可启动并保持响应。
 - 稳定版 `0.1.0` 的 MSBuild 评估确认：无论 Debug 还是 Release 配置，都不编译水印且不定义 `WATERMARK_ENABLED`。
 - 水印使用主题资源且不拦截输入；窗口缩放时由控件自身重算覆盖范围，第一版视觉效果已确认。
 - UI Automation 确认关于页存在 `ViewOnGithubButton`，处于启用且可见状态。
@@ -2446,6 +2452,18 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - 使用 4 秒 PCM WAV 做 UI Automation 验证：播放栏显示 `Test Track`；播放后当前时间推进到 `0:01` 并暂停；音量滑块设为 35%；进度跳到 `0:02`；随机、单曲循环和静音分别写入 `shuffle=true`、`repeatMode=One`、`isMuted=true`。
 - 正在播放页激活时显示 `Test Track`、`test.wav`、`WAV` 和“已暂停”，音乐库页已卸载，播放栏仍保持挂载；返回音乐库后正在播放页已卸载。
 
+### 18.21 拆分 LibraryPage（0.1.0-alpha.8）
+
+- 新增 `Views/LibraryPage.xaml(.cs)`，将音乐库页从 `MainWindow` 拆为独立 `UserControl`。
+- `MainWindow` 通过 `LibraryPage.SetItemsSource(ViewModel.FilteredTracks)` 提供列表数据，并订阅搜索、播放全部、曲目选择、移除、清空确认、打开文件和打开文件夹事件。
+- 音乐库页自己维护概览、歌曲计数、列表/空状态/搜索无结果状态、紧凑高度 Padding 和清空确认对话框。
+- 共享 `TrackListItemStyle` 移入 `Resources/ControlStyles.xaml`。
+- `Package-Portable.ps1` 增加 `Views\LibraryPage.xbf` 校验。
+- 项目版本推进为 `0.1.0-alpha.8`，关于页回退文本、README、HANDBOOK 与编译信息版本同步更新。
+- Debug x64、Release x64 构建通过；ProductVersion 为 `0.1.0-alpha.8`，预发布/稳定版临时发布验证均包含 `Views\LibraryPage.xbf`，稳定版不包含水印 XBF。
+- 使用两首 WAV 曲目做 UI Automation 验证：概览显示 2 首、列表 2 项；搜索 `Beta` 后显示找到 1 首且列表过滤为 1 项；清空搜索后恢复 2 首；点击播放全部后进度推进到 `0:01`；选择第二首后播放栏标题更新为 `Beta Tone`。
+- 移除 `Beta Tone` 后队列计数为 1、概览显示 1 首；确认清空后队列计数为 0 并显示空状态和打开文件入口；进入设置后音乐库页卸载，返回音乐库后重新挂载；关于页显示 `版本 0.1.0-alpha.8 · 早期开发阶段`。
+
 ---
 
 ## 19. 已知限制与技术债
@@ -2501,7 +2519,7 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 
 ### 19.5 代码结构边界
 
-- `MainWindow.xaml` 和 `MainWindow.xaml.cs` 仍保留音乐库页及其 UI 编排；水印、正在播放、设置、外观、关于、许可和底部播放栏已拆为独立控件。
+- 所有页面、正在播放页、底部播放栏和水印已拆为独立控件；`MainWindow.xaml.cs` 仍集中承担选择器、拖放、响应式布局、主题/透明/强调色应用、页面导航和转场等窗口级编排。
 - ViewModel 不使用 `INotifyPropertyChanged`，UI 通过集中事件手动同步。
 - 无自动化单元测试或集成测试工程。
 - 初始焦点曾出现落在 NavigationView 折叠按钮并显示焦点框的问题；当前保留 `InitialFocusSink` 及延迟聚焦逻辑，但该方案依赖 WinUI 内部焦点时序，换控件版本后应重新验证。
@@ -2935,6 +2953,16 @@ WinUI 窗口可通过 Win32 `PrintWindow` + `PW_RENDERFULLCONTENT` 截图。
 - 将 `VolumeIconButtonStyle`、`IconToggleButtonStyle`、`SmallIconButtonStyle` 移入共享控件样式，并扩展打包校验覆盖 `PlayerBar` 和 `NowPlayingPage` XBF。
 - 完成 Debug/Release 构建、预发布/稳定版发布目录检查，以及带 4 秒 WAV 的播放/暂停、进度、音量、随机、循环、静音和页面卸载 UI Automation 验证。
 
+### 阶段十六：v0.1.0-alpha.8 拆分音乐库页面
+
+实现：
+
+- 版本推进为 `0.1.0-alpha.8`，同步项目版本、关于页回退文本、README 与 HANDBOOK。
+- 新增 `Views/LibraryPage.xaml(.cs)`，将搜索、概览、歌曲列表、空状态和清空确认从 `MainWindow` 拆为独立 `UserControl`。
+- `MainWindow` 改为提供 `FilteredTracks` 数据源并协调搜索、播放、选择、移除、清空和文件/文件夹打开事件。
+- 将 `TrackListItemStyle` 移入共享控件样式，并扩展打包校验覆盖 `Views\LibraryPage.xbf`。
+- 完成 Debug/Release 构建、预发布/稳定版发布目录检查，以及双曲目搜索、播放、选择、移除、清空和页面卸载 UI Automation 验证。
+
 ---
 
 ## 22. 常见问题
@@ -3069,7 +3097,7 @@ WinUI `InfoBar` 默认 Informational 背景自带 alpha，和页面内容叠加�
 
 ### 第一优先级：质量与结构
 
-- 继续把 `LibraryPage` 拆成独立 `UserControl`；正在播放页、播放栏、设置、外观、关于和许可页已经完成拆分。
+- 主要页面、正在播放页和底部播放栏均已完成拆分；下一步拆分 `PlayerViewModel`、库 UI 状态和播放状态的职责，为独立播放引擎做准备。
 - 增加 `PlayerViewModel` 自动化测试或纯逻辑 `QueueController`。
 - 为 `PlayerViewModel` 引入显式接口和可注入播放后端。
 - 为 `volumeWheelStepPercent` 接入设置 UI；当前配置字段和 `SetVolumeWheelStepPercent(double)` 接口已就绪。
@@ -3217,8 +3245,8 @@ THIRD-PARTY-NOTICES/*.txt（不含 SHA256SUMS.txt）
 |---|---|
 | 改全局代码风格 | `.editorconfig` |
 | 改模型类型定义 | `src/MPlayer.App/Models/*.cs` |
-| 改主窗口或音乐库页布局 | `src/MPlayer.App/MainWindow.xaml` |
-| 改窗口或音乐库页 UI 行为 | `src/MPlayer.App/MainWindow.xaml.cs` |
+| 改主窗口壳层、导航、拖放或 InfoBar | `src/MPlayer.App/MainWindow.xaml(.cs)` |
+| 改独立音乐库页、搜索、列表或空状态 | `src/MPlayer.App/Views/LibraryPage.xaml(.cs)` |
 | 改独立正在播放页 | `src/MPlayer.App/Views/NowPlayingPage.xaml(.cs)` |
 | 改底部播放栏、播放控件或滚轮事件 | `src/MPlayer.App/Controls/PlayerBar.xaml(.cs)` |
 | 改独立设置页 | `src/MPlayer.App/Views/SettingsPage.xaml(.cs)` |

@@ -101,6 +101,7 @@ $requiredPaths = @(
     'Resources\ControlStyles.xbf'
     'Views\AboutPage.xbf'
     'Views\AppearancePage.xbf'
+    'Views\LibraryPage.xbf'
     'Views\LicensesPage.xbf'
     'Views\NowPlayingPage.xbf'
     'Views\SettingsPage.xbf'
